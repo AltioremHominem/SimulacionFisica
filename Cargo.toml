@@ -1,0 +1,22 @@
+[package]
+name = "simulacion"
+version = "0.1.0"
+edition = "2024"
+description = "Dársena 09 · Taller de física en primera persona"
+default-run = "simulacion"
+
+[dependencies]
+bevy = { version = "0.15.3", default-features = false, features = ["bevy_winit","x11","bevy_pbr","multi_threaded","tonemapping_luts","png","bevy_gizmos"] }
+bevy_egui = { version = "0.33", default-features = false, features = ["render","default_fonts"] }
+rapier3d = "0.23"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.dev.package.simulacion]
+opt-level = 1
