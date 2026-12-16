@@ -1,3 +1,6 @@
+mod audio;
+mod instrument;
+mod stress;
 use bevy_egui::EguiPlugin;
 mod controls;
 mod game;
@@ -12,13 +15,24 @@ use controls::control;
 use game::{Game, Page};
 use simulacion::maps::Map;
 
-fn simulate(mut game: ResMut<Game>, time: Res<Time<Real>>) {
+fn simulate(
+    mut game: ResMut<Game>,
+    time: Res<Time<Real>>,
+    mut benchmark: ResMut<stress::Bench>,
+    window: Single<&Window>,
+    mut exit: EventWriter<AppExit>,
+) {
+    if benchmark.active {
+        stress::graphical(&mut game, &mut benchmark, &window, &mut exit);
+        return;
+    }
     game.sim.events.clear();
     game.simulate(time.delta_secs());
 }
 #[derive(Resource, Default)]
 struct Run {
     capture: bool,
+    measure: bool,
     frame: u32,
     done: bool,
     gallery: bool,
@@ -27,6 +41,10 @@ struct Run {
 fn main() {
     let args = std::env::args().collect::<Vec<_>>();
     let has = |s: &str| args.iter().any(|a| a == s);
+    if has("--estres") {
+        stress::headless();
+        return;
+    }
     let map = if has("--taller") {
         Map::Works
     } else if has("--retos") {
@@ -48,10 +66,21 @@ fn main() {
     if has("--mundo") {
         state.open(Page::World, false);
     }
+    let mut benchmark = stress::Bench::default();
+    let measure = has("--rendimiento");
+    if measure {
+        benchmark.start(&mut state.sim);
+        state.settings = simulacion::settings::Settings::default();
+    }
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
             title: "Dársena 09   /   Taller de física".into(),
+            present_mode: if measure {
+                bevy::window::PresentMode::AutoNoVsync
+            } else {
+                bevy::window::PresentMode::AutoVsync
+            },
             resolution: (1280f32, 720f32).into(),
             ..default()
         }),
@@ -59,16 +88,29 @@ fn main() {
     }))
     .add_plugins(EguiPlugin)
     .insert_resource(state)
+    .insert_resource(benchmark)
+    .insert_resource(audio::Audio::start(
+        !capture && !measure && !has("--silencio"),
+    ))
     .insert_resource(Run {
         capture,
+        measure,
         gallery: has("--galeria"),
         ..default()
     })
     .add_systems(
         Update,
-        (control, simulate, interface::draw, capture_run).chain(),
+        (
+            control,
+            simulate,
+            audio::feedback,
+            interface::draw,
+            capture_run,
+        )
+            .chain(),
     );
     view::install(&mut app);
+    instrument::install(&mut app);
     if capture {
         use bevy::render::{
             Render, RenderApp, RenderSet,

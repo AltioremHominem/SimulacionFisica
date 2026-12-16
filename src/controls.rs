@@ -34,7 +34,7 @@ pub fn control(
         })
         .sum::<f32>()
         .clamp(-6., 6.);
-    let focus = window.0.focused || run.capture;
+    let focus = window.0.focused || run.capture || run.measure;
     if !focus && g.focused {
         g.open(Page::World, false);
     }
@@ -45,6 +45,9 @@ pub fn control(
         .min(window.0.width() / 825.)
         .min(window.0.height() / 465.)
         .max(0.52);
+    if run.measure || run.capture {
+        return;
+    }
     if let Some(action) = g.panel.binding {
         if let Some(&code) = keys.get_just_pressed().next() {
             if code == KeyCode::Escape {
@@ -89,7 +92,7 @@ pub fn control(
     } else if k(A::Tutorial) {
         g.open(Page::Help, false);
     }
-    let active = focus && !g.panel.open && !run.capture;
+    let active = focus && !g.panel.open;
     window.0.cursor_options.visible = !active;
     window.0.cursor_options.grab_mode = if active {
         CursorGrabMode::Locked
@@ -154,6 +157,8 @@ pub fn control(
             }
             return;
         }
+    }
+    if keys.pressed(AltLeft) || keys.pressed(AltRight) {
         if just(KeyD) {
             g.copy(true);
             return;

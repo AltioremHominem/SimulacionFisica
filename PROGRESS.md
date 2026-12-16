@@ -16,3 +16,10 @@
 - Documentos JSON v1 en seis ranuras con validación, sustitución atómica y respaldo del último archivo válido. Ajustes persistentes de teclado y ratón. Se revisaron capturas de las siete pestañas, tres mapas, vista previa y agarre.
 - Se incorporaron pruebas de edición y persistencia. La primera revisión estricta de Clippy señaló dos cuestiones de formato/iteración que ya están corregidas.
 
+
+## 16 de diciembre · Movimiento, presentación y medición
+
+- Se añadió un manipulador animado en primera persona y sonido estéreo procedural de impactos, pasos y herramientas. La mezcla se prueba en memoria. No se ha evaluado la escucha en altavoces.
+- Un ensayo de trayecto real en el muelle detectó que la proyección de velocidad contra el canto de los escalones frenaba al jugador en cada paso. Se corrigió y se verificó la subida y la bajada por escalera y rampa. Se probaron paredes, salto, control aéreo, agacharse, cámara libre y agarre de varias piezas. Alt+A y Alt+D evitan interferir al desplazarse agachado con Ctrl.
+- Los cuerpos dormidos se despiertan al cambiar la gravedad. Pasan 36 pruebas y Clippy estricto. Se incorporaron dos mediciones reproducibles, `--estres` para CPU y `--rendimiento` para ventana con dos pasos por cuadro. En el primer ensayo gráfico de desarrollo con 500 cuerpos la media fue 9,83 ms y el p95 fue 17,10 ms. Queda medir el ejecutable final.
+

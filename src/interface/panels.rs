@@ -705,8 +705,8 @@ fn help(ui: &mut Ui, g: &mut Game) {
         for (keys,text) in [
             ("F1 / F2 / F3","Muelle, nave y patio"),
             ("Esc / Tab","Mundo y catálogo"),
-            ("Ctrl+A","Seleccionar lo conectado"),
-            ("Ctrl+D","Duplicar y colocar"),
+            ("Alt+A","Seleccionar lo conectado"),
+            ("Alt+D","Duplicar y colocar"),
             ("F6 / F7","Exportar e importar"),
             ("F8 / F11","Ocultar interfaz y pantalla completa"),
             ("Flechas","Girar 90° al colocar"),

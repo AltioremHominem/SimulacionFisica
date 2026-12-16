@@ -140,6 +140,7 @@ pub struct Physics {
     pub handles: BTreeMap<Id, RigidBodyHandle>,
     pub links: BTreeMap<Id, ImpulseJointHandle>,
     shock: BTreeMap<Id, f32>,
+    last_gravity: f32,
     pipeline: PhysicsPipeline,
     settings: IntegrationParameters,
     islands: IslandManager,
@@ -159,6 +160,7 @@ impl Physics {
             handles: BTreeMap::new(),
             links: BTreeMap::new(),
             shock: BTreeMap::new(),
+            last_gravity: 9.81,
             pipeline: PhysicsPipeline::new(),
             settings: IntegrationParameters {
                 dt: DT,
@@ -307,6 +309,14 @@ impl Physics {
             .is_some()
     }
     pub fn step(&mut self, gravity: f32) {
+        if self.last_gravity != gravity {
+            for (_, rb) in self.bodies.iter_mut() {
+                if rb.is_dynamic() {
+                    rb.wake_up(true);
+                }
+            }
+            self.last_gravity = gravity;
+        }
         // Rapier devuelve el impulso del último subpaso. Estimar también los choques
         // breves a partir de la velocidad relativa que la unión debe cancelar.
         self.shock.clear();

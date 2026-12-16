@@ -266,8 +266,13 @@ impl Player {
         }
         for hit in &hits {
             let normal = g(*hit.hit.normal1);
-            if normal.y.abs() < 0.45 {
-                self.vel -= normal * self.vel.dot(normal).min(0.);
+            // El controlador ya superó el escalón. Proyectar otra vez sobre
+            // la arista frenaría al jugador y convertiría el avance en salto.
+            if normal.y.abs() < 0.08 && delta.y < 0.0005 {
+                let wall = normal.with_y(0.).normalize_or_zero();
+                if delta.dot(wall) > self.vel.dot(wall) * DT * 0.5 {
+                    self.vel -= wall * self.vel.dot(wall).min(0.);
+                }
             }
         }
         if !hits.is_empty() {
