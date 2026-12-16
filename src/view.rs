@@ -29,6 +29,8 @@ struct Sky;
 struct Rotor(f32);
 #[derive(Component)]
 struct Piece(Id, Key);
+#[derive(Component)]
+struct Ghost(Id, Key, bool);
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Key(Kind, [u32; 3], Rgb, Material, bool);
@@ -49,6 +51,7 @@ struct Palette {
     meshes: HashMap<Key, Handle<Mesh>>,
     lights: Handle<StandardMaterial>,
     map: Option<Map>,
+    preview: [Handle<StandardMaterial>; 2],
 }
 pub fn install(app: &mut App) {
     app.insert_resource(ClearColor(tint([194, 226, 236])))
@@ -59,7 +62,7 @@ pub fn install(app: &mut App) {
         .add_systems(Startup, setup)
         .add_systems(
             Update,
-            (landscape, objects, camera, wind, overlay)
+            (landscape, objects, ghosts, camera, wind, overlay)
                 .chain()
                 .after(crate::simulate),
         );
@@ -215,6 +218,18 @@ fn setup(
         lights,
         meshes: HashMap::new(),
         map: None,
+        preview: [
+            Color::srgba(0.3, 1., 0.82, 0.55),
+            Color::srgba(1., 0.22, 0.11, 0.53),
+        ]
+        .map(|color| {
+            materials.add(StandardMaterial {
+                base_color: color,
+                alpha_mode: AlphaMode::Blend,
+                unlit: true,
+                ..default()
+            })
+        }),
     });
 }
 fn landscape(
@@ -301,6 +316,50 @@ fn objects(
         palette.meshes.retain(|k, _| used.contains(k));
     }
 }
+fn ghosts(
+    mut commands: Commands,
+    game: Res<Game>,
+    mut query: Query<(Entity, &Ghost, &mut Transform)>,
+    mut palette: ResMut<Palette>,
+    mut meshes: ResMut<Assets<Mesh>>,
+) {
+    let preview = game.edit.preview.as_ref().filter(|_| !game.panel.open);
+    let mut shown = HashSet::new();
+    for (e, ghost, mut tr) in &mut query {
+        if let Some(preview) = preview
+            && let Some(b) = preview.parts.bodies.get(&ghost.0)
+            && Key::of(b) == ghost.1
+            && ghost.2 == preview.blocked.is_some()
+        {
+            *tr = transform(b.pose);
+            shown.insert(ghost.0);
+        } else {
+            commands.entity(e).despawn();
+        }
+    }
+    let Some(preview) = preview else {
+        return;
+    };
+    for (&id, b) in &preview.parts.bodies {
+        if shown.contains(&id) {
+            continue;
+        }
+        let key = Key::of(b);
+        let mesh = palette
+            .meshes
+            .entry(key.clone())
+            .or_insert_with(|| meshes.add(geometry::body_mesh(b)))
+            .clone();
+        let blocked = preview.blocked.is_some();
+        commands.spawn((
+            Ghost(id, key, blocked),
+            Mesh3d(mesh),
+            MeshMaterial3d(palette.preview[blocked as usize].clone()),
+            transform(b.pose),
+            NotShadowCaster,
+        ));
+    }
+}
 fn camera(
     game: Res<Game>,
     mut camera: Single<(&mut Transform, &mut Projection), With<MainCamera>>,
@@ -312,7 +371,7 @@ fn camera(
     camera.0.rotation = p.rotation();
     sky.translation = pos;
     if let Projection::Perspective(proj) = camera.1.as_mut() {
-        proj.fov = game.fov.to_radians();
+        proj.fov = game.settings.fov.to_radians();
     }
 }
 fn wind(game: Res<Game>, mut q: Query<(&Rotor, &mut Transform)>) {
@@ -322,6 +381,55 @@ fn wind(game: Res<Game>, mut q: Query<(&Rotor, &mut Transform)>) {
 }
 fn overlay(game: Res<Game>, mut gizmos: Gizmos) {
     let a = &game.sim.scene.parts;
+    let edit = &game.edit;
+    let axes = |g: &mut Gizmos, p: Pose| {
+        for (ax, c) in [
+            (Vec3::X, RED),
+            (Vec3::Y, [98, 240, 125]),
+            (Vec3::Z, [69, 159, 249]),
+        ] {
+            g.arrow(p.pos, p.pos + p.rot * ax * 0.92, tint(c));
+        }
+    };
+    if let Some(preview) = &edit.preview
+        && !game.panel.open
+    {
+        for b in preview.parts.bodies.values() {
+            bounds(
+                &mut gizmos,
+                b.pose,
+                b.size,
+                tint(if preview.blocked.is_some() {
+                    RED
+                } else {
+                    [63, 255, 211]
+                }),
+            );
+            axes(&mut gizmos, b.pose);
+        }
+    }
+    for id in &edit.selected {
+        if let Some(b) = a.bodies.get(id) {
+            bounds(&mut gizmos, b.pose, b.size, tint([63, 255, 211]));
+            axes(&mut gizmos, b.pose);
+        }
+    }
+    if let Some(anchor) = &edit.anchor
+        && let Some(base) = a.bodies.get(&anchor.id)
+    {
+        let from = base.pose.transform(anchor.local);
+        let to = game.sim.hit().map_or(
+            game.sim.scene.player.eye() + game.sim.scene.player.dir() * 6.,
+            |h| h.point,
+        );
+        gizmos.line(from, to, tint(AMBER));
+        gizmos.arrow(
+            from,
+            from + edit.axis.direction(base.pose.rot * anchor.normal) * 0.7,
+            tint(TEAL),
+        );
+        bounds(&mut gizmos, base.pose, base.size, tint(AMBER));
+    }
     if let Some(grip) = &game.sim.grip
         && let Some(body) = a.bodies.get(&grip.primary)
     {
@@ -336,7 +444,9 @@ fn overlay(game: Res<Game>, mut gizmos: Gizmos) {
         let (from, to) = l.anchors(a);
         match l.kind {
             Spring => {
-                let axis = (to - from).normalize_or_zero();
+                let Some(axis) = (to - from).try_normalize() else {
+                    continue;
+                };
                 let u = axis.any_orthonormal_vector();
                 let w = axis.cross(u);
                 let point = |i: usize| {
@@ -347,7 +457,9 @@ fn overlay(game: Res<Game>, mut gizmos: Gizmos) {
                 gizmos.linestrip((0..=80).map(point), tint(AMBER));
             }
             Rope | Distance => gizmos.line(from, to, tint(INK)),
-            Signal if game.diagnostics => gizmos.line(from, to, tint(TEAL)),
+            Signal if game.diagnostics || game.tool == simulacion::tools::Tool::Build => {
+                gizmos.line(from, to, tint(TEAL))
+            }
             _ if game.diagnostics => {
                 gizmos.sphere(Isometry3d::from_translation(from), 0.06, tint(AMBER));
             }

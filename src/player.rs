@@ -61,6 +61,17 @@ pub struct Player {
     step_offset: f32,
 }
 impl Player {
+    pub fn valid(&self) -> bool {
+        let pose_ok =
+            |p: Vec3, y: f32, x: f32| p.length() < 1000. && y.is_finite() && x.abs() <= 1.56;
+        pose_ok(self.feet, self.yaw, self.pitch)
+            && self.vel.length() < 80.
+            && (0.3..2.2).contains(&self.eye_height)
+            && self.step_offset.abs() < 0.5
+            && self.jump_buffer.is_finite()
+            && self.grace.is_finite()
+            && self.return_to.is_none_or(|(p, y, x, _)| pose_ok(p, y, x))
+    }
     pub fn new(feet: Vec3) -> Self {
         Self {
             feet,

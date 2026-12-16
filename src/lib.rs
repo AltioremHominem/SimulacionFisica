@@ -1,13 +1,17 @@
 //! Dársena 09. Núcleo determinista por paso y presentación por separado.
+pub mod catalog;
 pub mod construction;
 pub mod destruction;
+pub mod editor;
 pub mod kits;
 pub mod maps;
 pub mod materials;
 pub mod mechanisms;
 pub mod model;
+pub mod persistence;
 pub mod physics;
 pub mod player;
+pub mod settings;
 pub mod simulation;
 pub mod tools;
 

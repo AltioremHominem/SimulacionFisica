@@ -8,3 +8,11 @@
 - Se verificó el arranque gráfico con la RX 550 en Vulkan y se revisó una captura del muelle con HUD a 1280 × 694. La primera ejecución reveló que egui requería bevy_picking. Se activó esa característica y se corrigió la captura de la capa egui.
 - Pasan 18 pruebas de física, movimiento y escenarios. Pendientes la interacción de usuario con construcción, archivos locales, el acabado audiovisual, la evaluación manual y las mediciones bajo carga.
 
+
+## 16 de diciembre · Edición y archivos
+
+- Menú con Q o Tab, búsqueda, favoritos e historial, 29 piezas y 11 conjuntos. Las miniaturas usan las mismas mallas que el juego y un pequeño rasterizador ortográfico en memoria.
+- Previsualización con detección de ocupación, alineación, pasos de cuadrícula, herramienta de uniones, selección, duplicación, inspector y 40 estados para deshacer o rehacer. Se detiene el mundo al editar para no perder el blanco del inspector.
+- Documentos JSON v1 en seis ranuras con validación, sustitución atómica y respaldo del último archivo válido. Ajustes persistentes de teclado y ratón. Se revisaron capturas de las siete pestañas, tres mapas, vista previa y agarre.
+- Se incorporaron pruebas de edición y persistencia. La primera revisión estricta de Clippy señaló dos cuestiones de formato/iteración que ya están corregidas.
+
