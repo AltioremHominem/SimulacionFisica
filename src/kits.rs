@@ -21,6 +21,7 @@ pub enum Kit {
     Crane,
     Glider,
 }
+
 impl Kit {
     pub const ALL: [Self; 11] = [
         Self::Rotor,
@@ -35,6 +36,7 @@ impl Kit {
         Self::Crane,
         Self::Glider,
     ];
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Rotor => "Carrusel",
@@ -50,6 +52,7 @@ impl Kit {
             Self::Glider => "Planeador",
         }
     }
+
     pub fn hint(self) -> &'static str {
         match self {
             Self::Rotor => "Pulsa E en el mando para hacer girar la viga.",
@@ -65,6 +68,7 @@ impl Kit {
             Self::Glider => "Pulsa E en el impulsor y suelta el planeador desde altura.",
         }
     }
+
     pub fn assemble(self) -> Assembly {
         use Kind::*;
         use LinkKind::{Axle as Drive, Ball as Joint, Hinge, Rope, Signal, Slider, Spring, Weld};

@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const MAX_OBJECTS: usize = 1500;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Scene {
     pub map: Map,
@@ -27,6 +28,7 @@ pub struct Scene {
     pub limit: usize,
     pub elapsed: f32,
 }
+
 impl Scene {
     pub fn new(map: Map) -> Self {
         let (parts, trials) = maps::populate(map);
@@ -54,11 +56,14 @@ pub enum Event {
         pos: Vec3,
         mat: Material,
     },
+    FuseTick(Vec3),
+    Explosion(Vec3),
     Snap(Vec3),
     Completed(usize),
     Rescue(usize),
     Recovery(usize),
 }
+
 pub struct Simulation {
     pub scene: Scene,
     pub site: Site,
@@ -71,6 +76,7 @@ pub struct Simulation {
     pub cargo_mass: f32,
     pub recoveries: usize,
 }
+
 impl Simulation {
     pub fn new(scene: Scene) -> Self {
         let site = Site::new(scene.map);
@@ -89,12 +95,14 @@ impl Simulation {
             recoveries: 0,
         }
     }
+
     pub fn rebuild(&mut self) {
         self.physics = Physics::new(&self.scene.parts, self.site.fixtures.iter());
         self.previous.clear();
         self.external.clear();
         self.grip = None;
     }
+
     pub fn hit(&self) -> Option<Hit> {
         self.physics.ray(
             self.scene.player.eye(),
@@ -103,9 +111,11 @@ impl Simulation {
             QueryFilter::default(),
         )
     }
+
     pub fn activate(&mut self, id: Id) -> Option<bool> {
         mechanisms::activate(&mut self.scene.parts, &mut self.physics, id)
     }
+
     pub fn freeze(&mut self, id: Id, frozen: bool) {
         if let Some(b) = self.scene.parts.bodies.get_mut(&id) {
             b.frozen = frozen;
@@ -117,6 +127,7 @@ impl Simulation {
             }
         }
     }
+
     pub fn remove(&mut self, id: Id) {
         self.scene.parts.remove(id);
         self.physics.remove(id);
@@ -124,8 +135,11 @@ impl Simulation {
         self.external.remove(&id);
         if self.grip.as_ref().is_some_and(|grip| grip.primary == id) {
             self.grip = None;
+        } else if let Some(grip) = &mut self.grip {
+            grip.members.retain(|(member, _)| *member != id);
         }
     }
+
     pub fn add_assembly(&mut self, kit: &Assembly) -> Vec<Id> {
         let last = self.scene.parts.last;
         let ids = self.scene.parts.merge(kit);
@@ -138,6 +152,7 @@ impl Simulation {
         self.physics.refresh();
         ids
     }
+
     pub fn step(&mut self, input: MoveInput, air_control: f32, grid: f32) {
         self.previous_eye = self.scene.player.eye();
         self.scene
@@ -153,6 +168,8 @@ impl Simulation {
         }
         self.step_bodies(grid);
     }
+
+    /// Avanza el mundo un paso fijo sin procesar el movimiento del jugador.
     pub fn step_bodies(&mut self, grid: f32) {
         let scene = &mut self.scene;
         scene.elapsed += DT;
@@ -193,7 +210,10 @@ impl Simulation {
                 .as_ref()
                 .map(|g| g.members.iter().map(|(id, _)| *id).collect::<Vec<_>>())
                 .unwrap_or_default();
-            self.cargo_mass = self.scene.trials.update(&self.scene.parts, &held, DT);
+            self.cargo_mass =
+                self.scene
+                    .trials
+                    .update(&self.scene.parts, &held, self.physics.supports(), DT);
             for (i, &done) in self.scene.trials.complete.iter().enumerate() {
                 if !before[i] && done {
                     self.events.push(Event::Completed(i));
@@ -201,8 +221,10 @@ impl Simulation {
             }
         }
     }
+
     fn contacts(&mut self) {
         let mut fractured = BTreeMap::new();
+        let mut drum_impulses = BTreeMap::new();
         for hit in self.physics.impacts() {
             let mut sound = None;
             for id in [hit.a, hit.b] {
@@ -210,8 +232,19 @@ impl Simulation {
                     if b.kind == Kind::Button && hit.impulse > 0.15 {
                         b.timer = b.power;
                     }
-                    if destruction::breaks(b, hit) {
-                        fractured.entry(id).or_insert(hit);
+                    let mut blow = hit;
+                    if b.kind == Kind::ExplosiveDrum {
+                        // Al golpear una pila, varias cajas comparten el impulso del mismo paso.
+                        let total = drum_impulses.entry(id).or_insert(0.);
+                        *total += hit.impulse;
+                        blow.impulse = *total;
+                    }
+                    if destruction::breaks(b, blow) {
+                        if b.kind == Kind::ExplosiveDrum {
+                            b.ignite(DT);
+                        } else {
+                            fractured.entry(id).or_insert(hit);
+                        }
                     }
                     if hit.impulse > 1. && hit.impulse / b.mass > 0.85 && sound.is_none() {
                         sound = Some((b.material, b.mass));
@@ -228,6 +261,7 @@ impl Simulation {
                 });
             }
         }
+        self.advance_fuses(&mut fractured);
         if fractured.is_empty() {
             return;
         }
@@ -239,10 +273,14 @@ impl Simulation {
                 .saturating_sub(self.scene.parts.bodies.len())
                 + 1;
             let pieces = destruction::fragments(b, id, hit, slots);
-            self.events.push(Event::Break {
-                pos: b.pose.pos,
-                mat: b.material,
-            });
+            if b.kind == Kind::ExplosiveDrum {
+                self.events.push(Event::Explosion(b.pose.pos));
+            } else {
+                self.events.push(Event::Break {
+                    pos: b.pose.pos,
+                    mat: b.material,
+                });
+            }
             if self.scene.trials.panes.contains(&id) {
                 self.scene.trials.broken += 1;
             }
@@ -254,6 +292,46 @@ impl Simulation {
         }
         self.physics.refresh();
     }
+
+    fn advance_fuses(&mut self, fractured: &mut BTreeMap<Id, Impact>) {
+        let mut ready = Vec::new();
+        for (&id, b) in &mut self.scene.parts.bodies {
+            if !b.burning() {
+                continue;
+            }
+            let before = b.timer;
+            b.timer = (before - DT).max(0.);
+            let period = if before > 1. { 0.5 } else { 0.2 };
+            if b.timer == 0. {
+                ready.push(id);
+                fractured.insert(
+                    id,
+                    Impact {
+                        a: 0,
+                        b: id,
+                        at: b.pose.pos,
+                        impulse: b.mass * 22.,
+                        normal: Vec3::Y,
+                    },
+                );
+            } else if (before / period).floor() > (b.timer / period).floor() {
+                self.events.push(Event::FuseTick(b.pose.pos));
+            }
+        }
+
+        // Resolver la tanda antes de retirar cuerpos mantiene la misma cobertura
+        // para todas las ondas y aplaza las reacciones en cadena al siguiente paso.
+        for id in ready {
+            destruction::blast(
+                id,
+                &mut self.scene.parts,
+                &mut self.scene.player,
+                &mut self.physics,
+                fractured,
+            );
+        }
+    }
+
     fn break_joints(&mut self) {
         let a = &mut self.scene.parts;
         let broken: Vec<_> = a
@@ -269,6 +347,7 @@ impl Simulation {
             self.physics.unlink(id);
         }
     }
+
     fn retrieve(&mut self) {
         let a = &mut self.scene.parts;
         let mut lost = BTreeSet::new();

@@ -9,11 +9,13 @@ pub struct Pose {
     pub pos: Vec3,
     pub rot: Quat,
 }
+
 impl Default for Pose {
     fn default() -> Self {
         Self::at(Vec3::ZERO)
     }
 }
+
 impl Pose {
     pub fn at(pos: Vec3) -> Self {
         Self {
@@ -21,15 +23,18 @@ impl Pose {
             rot: Quat::IDENTITY,
         }
     }
+
     pub fn transform(self, point: Vec3) -> Vec3 {
         self.pos + self.rot * point
     }
+
     pub fn compose(self, child: Self) -> Self {
         Self {
             pos: self.transform(child.pos),
             rot: (self.rot * child.rot).normalize(),
         }
     }
+
     pub fn inverse(self) -> Self {
         let rot = self.rot.inverse();
         Self {
@@ -37,12 +42,14 @@ impl Pose {
             rot,
         }
     }
+
     pub fn lerp(self, next: Self, t: f32) -> Self {
         Self {
             pos: self.pos.lerp(next.pos, t),
             rot: self.rot.slerp(next.rot, t),
         }
     }
+
     pub fn valid(self) -> bool {
         self.pos.is_finite() && self.rot.is_finite() && self.rot.is_normalized()
     }
@@ -58,6 +65,7 @@ pub enum Kind {
     Ramp,
     Crate,
     Drum,
+    ExplosiveDrum,
     Beam,
     Plate,
     Rail,
@@ -102,14 +110,42 @@ pub struct Spec {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 29] = {
+    pub const ALL: [Kind; 30] = {
         use Kind::*;
         [
-            Block, Ball, Cylinder, Capsule, Plane, Ramp, Crate, Drum, Beam, Plate, Rail, Table,
-            Chair, Window, Barrier, Wheel, Gear, Axle, Pulley, Motor, Piston, Thruster, Wing,
-            Button, Switch, Timer, Sensor, Magnet, Door,
+            Block,
+            Ball,
+            Cylinder,
+            Capsule,
+            Plane,
+            Ramp,
+            Crate,
+            Drum,
+            ExplosiveDrum,
+            Beam,
+            Plate,
+            Rail,
+            Table,
+            Chair,
+            Window,
+            Barrier,
+            Wheel,
+            Gear,
+            Axle,
+            Pulley,
+            Motor,
+            Piston,
+            Thruster,
+            Wing,
+            Button,
+            Switch,
+            Timer,
+            Sensor,
+            Magnet,
+            Door,
         ]
     };
+
     pub fn spec(self) -> Spec {
         use Kind::*;
         use Material::*;
@@ -153,6 +189,15 @@ impl Kind {
                 Metal,
                 RED,
                 26.,
+                1,
+            ),
+            ExplosiveDrum => (
+                "Barril explosivo",
+                Shape::Cylinder,
+                [0.8, 1.18, 0.8],
+                Metal,
+                [225, 54, 31],
+                24.,
                 1,
             ),
             Beam => ("Viga", Box, [3.8, 0.24, 0.32], Metal, AMBER, 43., 1),
@@ -276,17 +321,24 @@ impl Kind {
             category,
         }
     }
+
     pub fn is_input(self) -> bool {
         matches!(
             self,
             Self::Button | Self::Switch | Self::Timer | Self::Sensor
         )
     }
+
     pub fn is_device(self) -> bool {
         self.is_input()
             || matches!(
                 self,
-                Self::Motor | Self::Thruster | Self::Magnet | Self::Door | Self::Piston
+                Self::Motor
+                    | Self::Thruster
+                    | Self::Magnet
+                    | Self::Door
+                    | Self::Piston
+                    | Self::ExplosiveDrum
             )
     }
 }
@@ -306,7 +358,7 @@ pub struct Body {
     pub strength: f32,
     pub frozen: bool,
     pub enabled: bool,
-    /// Intensidad de impulsor / radio de sensor / periodo del temporizador.
+    /// Intensidad, radio, periodo o duración de la mecha, según el dispositivo.
     pub power: f32,
     pub timer: f32,
 }
@@ -333,7 +385,11 @@ impl Body {
             mass: spec.mass,
             friction: props.friction,
             bounce: props.bounce,
-            strength: props.strength,
+            strength: if kind == Kind::ExplosiveDrum {
+                8.
+            } else {
+                props.strength
+            },
             frozen: kind.is_input(),
             enabled: false,
             timer: 0.,
@@ -343,27 +399,47 @@ impl Body {
                 Kind::Button => 0.75,
                 Kind::Magnet => 12.,
                 Kind::Thruster => 400.,
+                Kind::ExplosiveDrum => 2.5,
                 _ => 5.,
             },
         }
     }
+
+    pub fn burning(&self) -> bool {
+        self.kind == Kind::ExplosiveDrum && self.timer > 0.
+    }
+
+    /// Una segunda ignición puede acortar la mecha, nunca reiniciarla.
+    pub fn ignite(&mut self, delay: f32) {
+        if self.kind == Kind::ExplosiveDrum
+            && delay > 0.
+            && (self.timer == 0. || delay < self.timer)
+        {
+            self.timer = delay;
+        }
+    }
+
     pub fn fixed(mut self) -> Self {
         self.frozen = true;
         self
     }
+
     pub fn painted(mut self, color: Rgb) -> Self {
         self.color = color;
         self
     }
+
     pub fn rotated(mut self, rot: Quat) -> Self {
         self.pose.rot = rot;
         self
     }
+
     pub fn sized(mut self, size: Vec3) -> Self {
         self.size = size;
         self.normalize_size();
         self
     }
+
     pub fn normalize_size(&mut self) {
         self.size = self.size.clamp(Vec3::splat(0.06), Vec3::splat(16.));
         match self.kind.spec().shape {
@@ -376,6 +452,7 @@ impl Body {
             _ => {}
         }
     }
+
     pub fn volume(&self) -> f32 {
         let s = self.size;
         s.x * s.y
@@ -392,13 +469,17 @@ impl Body {
                 },
             }
     }
+
     pub fn apply_material(&mut self, mat: Material) {
         let props = mat.properties();
         self.material = mat;
         self.friction = props.friction;
         self.bounce = props.bounce;
-        self.strength = props.strength;
+        if self.kind != Kind::ExplosiveDrum {
+            self.strength = props.strength;
+        }
     }
+
     /// Volúmenes físicos compartidos por el render y los colliders.
     pub fn solids(&self) -> Vec<Solid> {
         let s = self.size;
@@ -452,6 +533,7 @@ impl Body {
         }
         parts
     }
+
     pub fn support(&self, normal: Vec3) -> f32 {
         let local = (self.pose.rot.inverse() * normal).abs();
         let r = self.size.x * 0.5;

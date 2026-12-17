@@ -50,6 +50,7 @@ fn round_trip_scenes_and_kits() {
         assert_eq!(a.bodies.len(), b.bodies.len());
     }
 }
+
 #[test]
 fn rejected_data_does_not_replace_a_good_save() {
     let dir = std::env::temp_dir().join(format!("darsena-09-test-{}", std::process::id()));
@@ -77,6 +78,7 @@ fn rejected_data_does_not_replace_a_good_save() {
     fs::remove_file(&path).unwrap();
     fs::remove_dir(dir).unwrap();
 }
+
 #[test]
 fn invalid_links_versions_and_physics_are_rejected() {
     let mut a = Kit::Rotor.assemble();
@@ -90,6 +92,7 @@ fn invalid_links_versions_and_physics_are_rejected() {
     s.parts.bodies.values_mut().next().unwrap().size.x = -0.9;
     assert!(s.validate().is_err());
 }
+
 #[test]
 fn placement_copy_undo_and_clean() {
     let mut s = sandbox();
@@ -126,6 +129,7 @@ fn placement_copy_undo_and_clean() {
         .unwrap();
     assert_eq!(editor.history().1, 0);
 }
+
 #[test]
 fn build_activate_break_and_restore() {
     let mut s = sandbox();
@@ -154,6 +158,7 @@ fn build_activate_break_and_restore() {
     assert_eq!(s.physics.joints.len(), 1);
     assert!(s.scene.parts.links[&link].active);
 }
+
 #[test]
 fn occupancy_and_object_limits() {
     let mut s = sandbox();
@@ -177,6 +182,7 @@ fn occupancy_and_object_limits() {
     assert!(ed.place(&mut s).is_err());
     assert_eq!(s.scene.parts.bodies.len(), 2);
 }
+
 #[test]
 fn search_and_preferences() {
     assert_eq!(filtered(0, "piston", &[], &[]), [Entry::Part(Kind::Piston)]);

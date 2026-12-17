@@ -24,14 +24,17 @@ struct Document<T> {
 
 pub trait Persist: Serialize + DeserializeOwned {
     const KIND: &'static str;
+
     fn validate(&self) -> Result<(), String>;
 }
 
 fn check(ok: bool, message: &str) -> Result<(), String> {
     if ok { Ok(()) } else { Err(message.into()) }
 }
+
 impl Persist for Assembly {
     const KIND: &'static str = "conjunto";
+
     fn validate(&self) -> Result<(), String> {
         check(
             self.bodies.len() <= MAX_OBJECTS && self.links.len() <= MAX_OBJECTS * 4,
@@ -101,8 +104,10 @@ impl Persist for Assembly {
         Ok(())
     }
 }
+
 impl Persist for Scene {
     const KIND: &'static str = "escena";
+
     fn validate(&self) -> Result<(), String> {
         self.parts.validate()?;
         check(
@@ -127,8 +132,10 @@ impl Persist for Scene {
         )
     }
 }
+
 impl Persist for Settings {
     const KIND: &'static str = "opciones";
+
     fn validate(&self) -> Result<(), String> {
         check(
             (0.0002..=0.02).contains(&self.sensitivity)
@@ -163,6 +170,7 @@ pub fn encode<T: Persist>(value: &T) -> Result<Vec<u8>, String> {
     )?;
     Ok(encoded)
 }
+
 pub fn decode<T: Persist>(bytes: &[u8]) -> Result<T, String> {
     check(bytes.len() as u64 <= MAX_BYTES, "Archivo demasiado grande")?;
     let doc: Document<T> =
@@ -172,12 +180,15 @@ pub fn decode<T: Persist>(bytes: &[u8]) -> Result<T, String> {
     doc.datos.validate()?;
     Ok(doc.datos)
 }
+
 pub fn path<T: Persist>(slot: usize) -> PathBuf {
     Path::new(DIR).join(format!("{}-{}.json", T::KIND, slot))
 }
+
 pub fn backup(path: &Path) -> PathBuf {
     path.with_extension("json.bak")
 }
+
 pub fn load<T: Persist>(path: &Path) -> Result<T, String> {
     let mut data = Vec::new();
     let file = File::open(path).map_err(|e| format!("{} · {e}", path.display()))?;
@@ -186,6 +197,7 @@ pub fn load<T: Persist>(path: &Path) -> Result<T, String> {
         .map_err(|e| e.to_string())?;
     decode(&data)
 }
+
 pub fn save<T: Persist>(path: &Path, value: &T) -> Result<(), String> {
     let data = encode(value)?;
     let dir = path

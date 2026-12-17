@@ -15,7 +15,9 @@ use rapier3d::{
 use std::collections::{BTreeSet, VecDeque};
 
 const UNDO_DEPTH: usize = 40;
+
 pub type EditResult<T> = Result<T, &'static str>;
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum Axis {
     #[default]
@@ -24,6 +26,7 @@ pub enum Axis {
     Y,
     Z,
 }
+
 impl Axis {
     pub fn direction(self, normal: Vec3) -> Vec3 {
         match self {
@@ -33,6 +36,7 @@ impl Axis {
             Self::Z => Vec3::Z,
         }
     }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Surface => "Cara",
@@ -41,6 +45,7 @@ impl Axis {
             Self::Z => "Z",
         }
     }
+
     pub const ALL: [Self; 4] = [Self::Surface, Self::X, Self::Y, Self::Z];
 }
 
@@ -49,10 +54,12 @@ pub struct Anchor {
     pub local: Vec3,
     pub normal: Vec3,
 }
+
 pub struct Preview {
     pub parts: Assembly,
     pub blocked: Option<&'static str>,
 }
+
 pub struct Editor {
     pub selected: BTreeSet<Id>,
     pub anchor: Option<Anchor>,
@@ -97,6 +104,7 @@ impl Editor {
     pub fn history(&self) -> (usize, usize) {
         (self.undo.len(), self.redo.len())
     }
+
     pub fn remember(&mut self, scene: &Scene) {
         if self.undo.len() >= UNDO_DEPTH {
             self.undo.pop_front();
@@ -104,31 +112,37 @@ impl Editor {
         self.undo.push_back(scene.clone());
         self.redo.clear();
     }
+
     fn restore(&mut self, sim: &mut Simulation, scene: Scene) {
         *sim = Simulation::new(scene);
         self.selected.clear();
         self.anchor = None;
         self.preview = None;
     }
+
     pub fn replace(&mut self, sim: &mut Simulation, scene: Scene) {
         self.remember(&sim.scene);
         self.restore(sim, scene);
     }
+
     pub fn reset(&mut self, sim: &mut Simulation, map: Map) {
         self.replace(sim, Scene::new(map));
     }
+
     pub fn undo(&mut self, sim: &mut Simulation) -> EditResult<()> {
         let scene = self.undo.pop_back().ok_or("Nada que deshacer")?;
         self.redo.push(sim.scene.clone());
         self.restore(sim, scene);
         Ok(())
     }
+
     pub fn redo(&mut self, sim: &mut Simulation) -> EditResult<()> {
         let scene = self.redo.pop().ok_or("Nada que rehacer")?;
         self.undo.push_back(sim.scene.clone());
         self.restore(sim, scene);
         Ok(())
     }
+
     pub fn refresh(&mut self, sim: &Simulation) {
         self.selected
             .retain(|id| sim.scene.parts.bodies.contains_key(id));
@@ -138,20 +152,24 @@ impl Editor {
             self.anchor = None;
         }
     }
+
     pub fn toggle(&mut self, id: Id) {
         if !self.selected.remove(&id) {
             self.selected.insert(id);
         }
     }
+
     pub fn group(&self, target: Option<Id>) -> BTreeSet<Id> {
         if !self.selected.is_empty() {
             return self.selected.clone();
         }
         target.into_iter().collect()
     }
+
     pub fn select_connected(&mut self, sim: &Simulation, id: Id) {
         self.selected = sim.scene.parts.connected(id);
     }
+
     pub fn copy(&mut self, sim: &Simulation, target: Option<Id>) -> EditResult<usize> {
         let ids = if self.selected.is_empty() {
             sim.scene
@@ -169,6 +187,7 @@ impl Editor {
         self.clipboard = Some(copy);
         Ok(count)
     }
+
     pub fn delete(&mut self, sim: &mut Simulation, ids: &BTreeSet<Id>) -> EditResult<usize> {
         if ids.is_empty() {
             return Err("No hay piezas seleccionadas");
@@ -181,6 +200,7 @@ impl Editor {
         sim.physics.refresh();
         Ok(ids.len())
     }
+
     pub fn freeze(
         &mut self,
         sim: &mut Simulation,
@@ -249,6 +269,7 @@ impl Editor {
         };
         self.preview = Some(Preview { parts, blocked });
     }
+
     pub fn place(&mut self, sim: &mut Simulation) -> EditResult<Vec<Id>> {
         self.aim(sim);
         let preview = self.preview.take().ok_or("El portapapeles está vacío")?;
@@ -283,6 +304,7 @@ impl Editor {
         sim.rebuild();
         Ok(())
     }
+
     pub fn move_group(
         &mut self,
         sim: &mut Simulation,
@@ -302,6 +324,7 @@ impl Editor {
             b.spin = Vec3::ZERO;
         })
     }
+
     pub fn first(&mut self, sim: &Simulation, hit: Hit) -> EditResult<()> {
         let b = sim
             .scene
@@ -319,6 +342,7 @@ impl Editor {
         });
         Ok(())
     }
+
     pub fn second(&mut self, sim: &mut Simulation, id: Id) -> EditResult<Id> {
         let anchor = self.anchor.as_ref().ok_or("Elige primero la base")?;
         let a = anchor.id;
@@ -362,6 +386,7 @@ impl Editor {
         self.anchor = None;
         Ok(key)
     }
+
     pub fn unlink(&mut self, sim: &mut Simulation, id: Id) -> EditResult<()> {
         if !sim.scene.parts.links.contains_key(&id) {
             return Err("Sin unión");

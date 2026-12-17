@@ -13,6 +13,7 @@ use simulacion::{
     tools::Tool,
 };
 
+/// Procesa primero el menú y los atajos. El movimiento se consume en el paso físico.
 pub fn control(
     mut game: ResMut<Game>,
     run: Res<Run>,
@@ -34,6 +35,7 @@ pub fn control(
         })
         .sum::<f32>()
         .clamp(-6., 6.);
+
     let focus = window.0.focused || run.capture || run.measure;
     if !focus && g.focused {
         g.open(Page::World, false);
@@ -45,9 +47,11 @@ pub fn control(
         .min(window.0.width() / 825.)
         .min(window.0.height() / 465.)
         .max(0.52);
+
     if run.measure || run.capture {
         return;
     }
+
     if let Some(action) = g.panel.binding {
         if let Some(&code) = keys.get_just_pressed().next() {
             if code == KeyCode::Escape {
@@ -61,11 +65,13 @@ pub fn control(
         }
         return;
     }
+
     let ctrl = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
     let settings = &g.settings;
     let k = |a| keys.just_pressed(settings.key(a));
     let held = |a| keys.pressed(settings.key(a));
     let was_open = g.panel.open;
+
     if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::Tab) {
         if g.panel.open {
             g.close();
@@ -92,6 +98,7 @@ pub fn control(
     } else if k(A::Tutorial) {
         g.open(Page::Help, false);
     }
+
     let active = focus && !g.panel.open;
     window.0.cursor_options.visible = !active;
     window.0.cursor_options.grab_mode = if active {
@@ -99,11 +106,14 @@ pub fn control(
     } else {
         CursorGrabMode::None
     };
+
+    // El clic que cierra un panel no debe disparar la herramienta.
     if !active || was_open || g.panel.lock_input {
         g.input = MoveInput::default();
         g.panel.lock_input = false;
         return;
     }
+
     use KeyCode::*;
     let just = |key| keys.just_pressed(key);
     if just(F5) {
@@ -119,6 +129,7 @@ pub fn control(
         g.load_kit(false);
         return;
     }
+
     if just(F8) {
         g.hide_hud = !g.hide_hud;
     }
@@ -130,12 +141,14 @@ pub fn control(
             WindowMode::Windowed
         };
     }
+
     for (key, map) in [(F1, Map::Pier), (F2, Map::Works), (F3, Map::Trials)] {
         if just(key) {
             g.map(map);
             return;
         }
     }
+
     if ctrl {
         if just(KeyZ) {
             g.history(false);
@@ -158,6 +171,7 @@ pub fn control(
             return;
         }
     }
+
     if keys.pressed(AltLeft) || keys.pressed(AltRight) {
         if just(KeyD) {
             g.copy(true);
@@ -172,9 +186,11 @@ pub fn control(
             return;
         }
     }
+
     let k = |a| keys.just_pressed(g.settings.key(a));
     let down = |a| keys.pressed(g.settings.key(a));
     let axis = |a, b| f32::from(down(a)) - f32::from(down(b));
+
     let select = k(A::Select) || mouse.just_pressed(MouseButton::Middle);
     let use_action = k(A::Use);
     let freeze = k(A::Freeze);
@@ -182,6 +198,7 @@ pub fn control(
     let warp = k(A::Warp);
     let rotate = down(A::Rotate);
     let snap = keys.pressed(ShiftLeft) || keys.pressed(ShiftRight);
+
     let select_tool = [
         (A::Gravity, Tool::Gravity),
         (A::Precision, Tool::Precision),
@@ -198,14 +215,17 @@ pub fn control(
     ]
     .into_iter()
     .find(|&(a, _)| k(a));
+
     g.input = MoveInput {
         forward: axis(A::WalkForward, A::WalkBack),
         right: axis(A::Right, A::Left),
         up: down(A::Jump),
+        // Puede haber varios cuadros de entrada antes del siguiente paso físico.
         jump: k(A::Jump) || g.input.jump,
         crouch: down(A::Low),
         sprint: down(A::Run),
     };
+
     if k(A::Pause) {
         g.paused = !g.paused;
     }
@@ -219,6 +239,7 @@ pub fn control(
     if k(A::Grid) {
         g.edit.grid = if g.edit.grid > 0. { 0. } else { 0.25 };
     }
+
     if let Some((_, t)) = select_tool {
         g.change_tool(t);
     }
@@ -228,10 +249,12 @@ pub fn control(
     if warp {
         g.teleport();
     }
+
     let mut delta = motion.delta * g.settings.sensitivity;
     if g.settings.invert_y {
         delta.y = -delta.y;
     }
+
     let mut turn = true;
     if let Some(grip) = &mut g.sim.grip {
         if rotate {
@@ -261,6 +284,7 @@ pub fn control(
             g.edit.rotation =
                 (Quat::from_rotation_y(scroll * 15f32.to_radians()) * g.edit.rotation).normalize();
         }
+
         if just(ArrowLeft) || just(ArrowRight) {
             let angle = if just(ArrowLeft) { 1. } else { -1. };
             g.edit.rotation = (g.edit.rotation
@@ -274,12 +298,14 @@ pub fn control(
             .normalize();
         }
     }
+
     if turn {
         g.sim.scene.player.look(delta.x, delta.y);
     }
     if g.sim.scene.player.mode == Mode::Spectator {
         return;
     }
+
     if select {
         if let Some(id) = g.target() {
             g.edit.toggle(id);
@@ -296,6 +322,7 @@ pub fn control(
     if use_action && let Some(id) = g.target() {
         g.activate(id);
     }
+
     g.hand(
         mouse.just_pressed(MouseButton::Left),
         mouse.just_pressed(MouseButton::Right),

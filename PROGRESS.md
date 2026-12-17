@@ -23,3 +23,35 @@
 - Un ensayo de trayecto real en el muelle detectó que la proyección de velocidad contra el canto de los escalones frenaba al jugador en cada paso. Se corrigió y se verificó la subida y la bajada por escalera y rampa. Se probaron paredes, salto, control aéreo, agacharse, cámara libre y agarre de varias piezas. Alt+A y Alt+D evitan interferir al desplazarse agachado con Ctrl.
 - Los cuerpos dormidos se despiertan al cambiar la gravedad. Pasan 36 pruebas y Clippy estricto. Se incorporaron dos mediciones reproducibles, `--estres` para CPU y `--rendimiento` para ventana con dos pasos por cuadro. En el primer ensayo gráfico de desarrollo con 500 cuerpos la media fue 9,83 ms y el p95 fue 17,10 ms. Queda medir el ejecutable final.
 
+
+## 17 de diciembre de 2026 · Patio y medición de la versión optimizada
+
+- Se verificaron dos soluciones físicas de los tres encargos. Una usa el agarre de la esfera, el transporte de tres cajas y el lanzamiento de cilindros. Otra suelta piezas añadidas al mapa. Al guardar y cargar se conserva el progreso sin repetir los eventos de finalización.
+- El criterio por posición permitía puntuar flotando con gravedad cero y dejaba fuera la caja superior de una pila de tres. Ahora la diana requiere contacto con la esfera y el pedestal sigue la cadena de apoyos hasta las piezas superiores. Dos pruebas adicionales cubren ambos casos. Las barras muestran la estabilidad durante 0,8 s y los cristales rotos.
+- Se añadió `--ayuda`. La captura individual se nombra según la vista y `--galeria` genera las 13 imágenes sin requerir otro argumento. Se comprobó la salida de la galería y se revisó visualmente la captura inicial del patio. Se incorporaron las instrucciones de uso en README.md y las decisiones técnicas en ARQUITECTURA.md.
+- Compilaciones de desarrollo y de lanzamiento correctas con Cargo y el archivo de bloqueo. Pasaron 40 pruebas, el control de formato y Clippy con `--all-targets -- -D warnings`. En este equipo se usaron los binarios locales de rustfmt y Clippy de `target/tooling/usr/bin`.
+
+### Rendimiento
+
+Fedora Linux 45, Rust 1.100.0, Core i7-12700F, Radeon RX 550 con RADV, Mesa 26.3.2 y Vulkan. Ejecutable de `cargo build --release --locked`. Una ejecución de `--estres` sin ventana y otra de `--rendimiento` a 1280 × 694 con AutoNoVsync. Para cada tamaño se descartaron 60 cuadros y se midieron 360 cuadros con dos pasos físicos por cuadro. Todos los cuerpos permanecieron activos y hubo cero recuperaciones numéricas.
+
+| Cuerpos | Paso sin ventana, media / p95 (ms) | Paso con ventana, media / p95 (ms) | Cuadro, media / p95 / p99 (ms) | FPS medios |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 0,295 / 0,323 | 1,069 / 2,081 | 4,663 / 6,398 / 7,668 | 214,4 |
+| 250 | 0,925 / 0,968 | 1,928 / 5,391 | 6,078 / 13,544 / 14,569 | 164,5 |
+| 500 | 2,135 / 2,222 | 3,913 / 7,910 | 8,857 / 17,459 / 21,067 | 112,9 |
+
+Con 500 cuerpos el p95 superó el presupuesto de 16,67 ms por cuadro para 60 FPS. El ensayo usa bloques y esferas con la suspensión desactivada y dos pasos fijos por cuadro. Los resultados pueden variar con escenas que incluyan articulaciones, fracturas o edición.
+
+## 17 de diciembre de 2026 · Legibilidad y barriles explosivos
+
+- Se separaron las etapas de entrada en `controls.rs` y se ajustó la sangría de los paneles, la macro de atajos y el resto del código Rust. Antes de añadir la mecánica se compararon los 33 archivos originales, incluidos los textos y comentarios, y pasaron las 40 pruebas previas.
+- El catálogo, el muelle y la nave incluyen un barril explosivo independiente del barril normal. El inspector permite ajustar la mecha y el umbral de impacto. La guía del juego y el README explican el lanzamiento, la activación con E y la conexión mediante Señal.
+- Durante una prueba en el muelle, cuatro cajas se repartieron un impacto fuerte. Ahora cada barril suma los impulsos recibidos en el mismo paso. Una prueba reproduce el golpe entre dos cajas y otra verifica que una caída suave siga siendo segura.
+- Se revisaron el agarre, la cuenta atrás, la explosión, la reacción en cadena y la disipación del humo en Vulkan. Se verificó la mezcla estéreo interna a 48 kHz. La escucha en altavoces queda pendiente.
+- Pasaron 51 pruebas en desarrollo y en la versión optimizada. El formato, Clippy estricto y la generación de documentación con rustdoc quedaron sin advertencias. El ensayo sin ventana de 100, 250 y 500 cuerpos terminó sin recuperaciones numéricas.
+
+### Siguientes comprobaciones
+
+- Perfilar los cuadros lentos con 500 cuerpos y comparar con una carga de mecanismos articulados.
+- Evaluar a mano la comodidad de la cámara, el control de cargas de distinta masa y el sonido en altavoces. La verificación de esta sesión cubrió pruebas automáticas, capturas y tiempos de ejecución.

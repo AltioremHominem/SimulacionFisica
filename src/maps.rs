@@ -8,6 +8,7 @@ use crate::{
 };
 use bevy::math::{Quat, Vec3, vec3};
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 use std::f32::consts::{FRAC_PI_2, PI};
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -17,8 +18,10 @@ pub enum Map {
     Works,
     Trials,
 }
+
 impl Map {
     pub const ALL: [Map; 3] = [Self::Pier, Self::Works, Self::Trials];
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Pier => "Muelle libre",
@@ -26,6 +29,7 @@ impl Map {
             Self::Trials => "Patio de pruebas",
         }
     }
+
     pub fn description(self) -> &'static str {
         match self {
             Self::Pier => "Puerto abierto, rampas y piezas sueltas",
@@ -33,6 +37,7 @@ impl Map {
             Self::Trials => "Tres encargos de física opcionales",
         }
     }
+
     pub fn spawn(self) -> Player {
         let mut p = Player::new(vec3(0., 0.04, if self == Self::Trials { 12. } else { 10. }));
         p.pitch = if self == Self::Pier { -0.155 } else { -0.1 };
@@ -67,6 +72,7 @@ impl Site {
         b.apply_material(Material::Concrete);
         self.fixtures.push(b);
     }
+
     fn trim(&mut self, p: Vec3, s: Vec3, color: Rgb) {
         self.decor.push(Detail {
             shape: Shape::Box,
@@ -76,6 +82,7 @@ impl Site {
             lit: false,
         });
     }
+
     fn rod(&mut self, p: Vec3, s: Vec3, color: Rgb) {
         self.decor.push(Detail {
             shape: Shape::Cylinder,
@@ -85,6 +92,7 @@ impl Site {
             lit: false,
         });
     }
+
     fn lamp(&mut self, p: Vec3, s: Vec3, color: Rgb) {
         self.decor.push(Detail {
             shape: Shape::Box,
@@ -94,6 +102,7 @@ impl Site {
             lit: true,
         });
     }
+
     fn girder(&mut self, from: Vec3, to: Vec3, r: f32, color: Rgb) {
         let dir = to - from;
         let rot = Quat::from_rotation_arc(Vec3::Y, dir.normalize());
@@ -133,6 +142,7 @@ impl Site {
             }
         }
     }
+
     fn container(&mut self, p: Vec3, color: Rgb) {
         self.solid(p, vec3(5.9, 2.55, 2.47), color);
         let edge = color.map(|v| (v as f32 * 0.77) as u8);
@@ -164,6 +174,7 @@ impl Site {
             );
         }
     }
+
     fn gantry(&mut self, p: Vec3, w: f32, h: f32) {
         for side in [-1., 1.] {
             let x = side * w * 0.5;
@@ -256,6 +267,7 @@ impl Site {
             }
         }
     }
+
     fn stairs(&mut self, p: Vec3) {
         for i in 0..12 {
             let h = 0.22 * (i + 1) as f32;
@@ -275,6 +287,7 @@ impl Site {
             .fixed();
         self.fixtures.push(b);
     }
+
     fn shed(&mut self) {
         for side in [-1., 1.] {
             self.solid(vec3(17. * side, 2.8, 0.), vec3(0.34, 5.6, 42.), DARK);
@@ -303,6 +316,7 @@ impl Site {
         }
         self.gantry(vec3(0., 0., -11.), 19., 7.25);
     }
+
     fn targets(&mut self) {
         for (i, color) in [AMBER, TEAL, RED].into_iter().enumerate() {
             let x = (i as f32 - 1.) * 10.;
@@ -344,6 +358,7 @@ impl Site {
             self.solid(vec3(x, 0.24, -6.), vec3(0.16, 0.29, 4.8), INK);
         }
     }
+
     pub fn new(map: Map) -> Self {
         let mut s = Self::default();
         s.deck();
@@ -385,37 +400,69 @@ pub struct Trials {
     pub panes: Vec<Id>,
     pub broken: usize,
 }
+
+pub const STABLE_TIME: f32 = 0.8;
 pub const TASKS: [&str; 3] = [
     "Deja una esfera en la diana ámbar",
-    "Sostén 55 kg sobre el pedestal turquesa",
+    "Deja 55 kg sobre el pedestal turquesa",
     "Rompe los tres cristales rojos por impacto",
 ];
+
 impl Trials {
-    pub fn update(&mut self, a: &Assembly, held: &[Id], dt: f32) -> f32 {
-        let mut mass = 0.;
+    pub fn update(
+        &mut self,
+        a: &Assembly,
+        held: &[Id],
+        supports: impl Iterator<Item = (Id, Id, Vec3)>,
+        dt: f32,
+    ) -> f32 {
         let mut goal = false;
-        for (&id, b) in &a.bodies {
-            if b.frozen || held.contains(&id) || b.vel.length_squared() > 0.3 {
-                continue;
-            }
+        let mut above = BTreeMap::<Id, Vec<Id>>::new();
+        let mut stack = Vec::new();
+        for (base, id, point) in supports {
+            let Some(b) = a.bodies.get(&id) else { continue };
             let p = b.pose.pos;
-            if (p.z + 6.).abs() > 2.2 {
+            if b.frozen
+                || held.contains(&id)
+                || b.vel.length_squared() > 0.3
+                || (p.z + 6.).abs() > 2.2
+            {
                 continue;
             }
-            if b.kind == Kind::Ball && (p.x + 10.).abs() < 2.2 && (0.1..1.6).contains(&p.y) {
+            if base == 0
+                && (point.y - 0.1).abs() < 0.01
+                && b.kind == Kind::Ball
+                && (p.x + 10.).abs() < 2.2
+            {
                 goal = true;
             }
-            if p.x.abs() < 2.2 && (2.0..4.6).contains(&p.y) {
-                mass += b.mass;
+            if p.x.abs() < 2.2 {
+                if base != 0 {
+                    above.entry(base).or_default().push(id);
+                } else if (point.y - 2.).abs() < 0.01 {
+                    stack.push(id);
+                }
+            }
+        }
+        // Solo recorrer apoyos que parten del pedestal. Una placa sobre dos
+        // cajas transmite su peso por ambos caminos, pero su masa cuenta una vez.
+        let mut counted = BTreeSet::new();
+        let mut mass = 0.;
+        while let Some(id) = stack.pop() {
+            if counted.insert(id) {
+                mass += a.bodies[&id].mass;
+                if let Some(next) = above.get(&id) {
+                    stack.extend(next);
+                }
             }
         }
         for (i, active) in [goal, mass >= 55.].into_iter().enumerate() {
             if active {
-                self.stable[i] += dt;
+                self.stable[i] = (self.stable[i] + dt).min(STABLE_TIME);
             } else {
                 self.stable[i] = 0.;
             }
-            if self.stable[i] >= 0.8 {
+            if self.stable[i] >= STABLE_TIME {
                 self.complete[i] = true;
             }
         }
@@ -432,7 +479,7 @@ pub fn populate(map: Map) -> (Assembly, Trials) {
         Map::Pier => {
             a.add(at(Kind::Crate, 0., 0.54, 4.85).rotated(Quat::from_rotation_y(0.24)));
             a.add(at(Kind::Ball, -1.65, 0.41, 5.38));
-            a.add(at(Kind::Drum, 1.88, 0.6, 4.2));
+            a.add(at(Kind::ExplosiveDrum, 1.88, 0.6, 4.2));
             a.add(at(Kind::Drum, 2.73, 0.6, 3.92).painted(TEAL));
             a.add(at(Kind::Ramp, -3.7, 0.56, 0.9).fixed());
             for i in 0..3 {
@@ -453,6 +500,7 @@ pub fn populate(map: Map) -> (Assembly, Trials) {
             a.add(at(Kind::Table, -3., 0.46, 12.));
             a.add(at(Kind::Chair, -3., 0.55, 13.));
             a.add(at(Kind::Gear, -3.2, 1.03, 11.9));
+            a.add(at(Kind::ExplosiveDrum, 1.54, 0.6, 1.65));
         }
         Map::Works => {
             place_kit(&mut a, Kit::Crane, vec3(0., 0., -5.));
@@ -462,6 +510,7 @@ pub fn populate(map: Map) -> (Assembly, Trials) {
             place_kit(&mut a, Kit::Mannequin, vec3(2.3, 0., 6.));
             a.add(at(Kind::Ball, 0., 0.43, 6.25));
             a.add(at(Kind::Drum, -2., 0.62, 5.2));
+            a.add(at(Kind::ExplosiveDrum, 1.85, 0.6, 4.6));
             // Dos pórticos desmontables soportan una plataforma con carga.
             let mut supports = vec![];
             for x in [-2.3, 2.3] {

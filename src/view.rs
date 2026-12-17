@@ -1,3 +1,5 @@
+mod effects;
+
 use crate::{
     Game,
     geometry::{self, Batch, tint, transform},
@@ -45,6 +47,7 @@ impl Key {
         )
     }
 }
+
 #[derive(Resource)]
 struct Palette {
     surfaces: HashMap<Material, Handle<StandardMaterial>>,
@@ -53,7 +56,9 @@ struct Palette {
     map: Option<Map>,
     preview: [Handle<StandardMaterial>; 2],
 }
+
 pub fn install(app: &mut App) {
+    effects::install(app);
     app.insert_resource(ClearColor(tint([194, 226, 236])))
         .insert_resource(AmbientLight {
             color: tint([206, 232, 250]),
@@ -232,6 +237,7 @@ fn setup(
         }),
     });
 }
+
 fn landscape(
     mut commands: Commands,
     game: Res<Game>,
@@ -269,6 +275,7 @@ fn landscape(
         ));
     }
 }
+
 fn objects(
     mut commands: Commands,
     game: Res<Game>,
@@ -316,6 +323,7 @@ fn objects(
         palette.meshes.retain(|k, _| used.contains(k));
     }
 }
+
 fn ghosts(
     mut commands: Commands,
     game: Res<Game>,
@@ -360,6 +368,7 @@ fn ghosts(
         ));
     }
 }
+
 fn camera(
     game: Res<Game>,
     mut camera: Single<(&mut Transform, &mut Projection), With<MainCamera>>,
@@ -374,11 +383,13 @@ fn camera(
         proj.fov = game.settings.fov.to_radians();
     }
 }
+
 fn wind(game: Res<Game>, mut q: Query<(&Rotor, &mut Transform)>) {
     for (r, mut tr) in &mut q {
         tr.rotation = Quat::from_rotation_z(game.sim.scene.elapsed * 0.53 + r.0);
     }
 }
+
 fn overlay(game: Res<Game>, mut gizmos: Gizmos) {
     let a = &game.sim.scene.parts;
     let edit = &game.edit;
@@ -479,6 +490,7 @@ fn overlay(game: Res<Game>, mut gizmos: Gizmos) {
         }
     }
 }
+
 pub fn bounds(g: &mut Gizmos, p: Pose, size: Vec3, color: Color) {
     g.cuboid(transform(p).with_scale(size + 0.035), color);
 }

@@ -8,9 +8,11 @@ use std::collections::BTreeMap;
 pub fn v(x: Vec3) -> Vector<f32> {
     vector![x.x, x.y, x.z]
 }
+
 pub fn g(x: Vector<f32>) -> Vec3 {
     Vec3::new(x.x, x.y, x.z)
 }
+
 pub fn iso(p: Pose) -> Isometry<f32> {
     let q = p.rot;
     Isometry::from_parts(
@@ -18,6 +20,7 @@ pub fn iso(p: Pose) -> Isometry<f32> {
         na::UnitQuaternion::new_normalize(na::Quaternion::new(q.w, q.x, q.y, q.z)),
     )
 }
+
 fn pose(t: &Isometry<f32>) -> Pose {
     let q = t.rotation.quaternion();
     Pose {
@@ -44,6 +47,7 @@ fn solid_shape(s: &Solid) -> SharedShape {
         .expect("Dimensiones no nulas"),
     }
 }
+
 pub fn shape(body: &Body) -> SharedShape {
     let solids = body.solids();
     if solids.len() == 1 {
@@ -123,6 +127,7 @@ pub struct Hit {
     pub normal: Vec3,
     pub distance: f32,
 }
+
 #[derive(Clone, Copy, Debug)]
 pub struct Impact {
     pub a: Id,
@@ -191,11 +196,13 @@ impl Physics {
         sim.refresh();
         sim
     }
+
     pub fn refresh(&mut self) {
         self.bodies
             .propagate_modified_body_positions_to_colliders(&mut self.colliders);
         self.query.update(&self.colliders);
     }
+
     pub fn add(&mut self, id: Id, body: &Body) {
         let builder = if body.frozen {
             RigidBodyBuilder::fixed()
@@ -221,6 +228,7 @@ impl Physics {
         );
         self.handles.insert(id, handle);
     }
+
     pub fn connect(&mut self, id: Id, link: &Link) {
         if link.kind != LinkKind::Signal {
             let handle = self.joints.insert(
@@ -232,6 +240,7 @@ impl Physics {
             self.links.insert(id, handle);
         }
     }
+
     pub fn update_link(&mut self, id: Id, link: &Link) {
         if let Some(h) = self.links.get(&id)
             && let Some(j) = self.joints.get_mut(*h, true)
@@ -239,12 +248,14 @@ impl Physics {
             j.data = joint(link);
         }
     }
+
     pub fn unlink(&mut self, id: Id) {
         self.shock.remove(&id);
         if let Some(h) = self.links.remove(&id) {
             self.joints.remove(h, true);
         }
     }
+
     pub fn remove(&mut self, id: Id) {
         if let Some(h) = self.handles.remove(&id) {
             self.bodies.remove(
@@ -258,12 +269,15 @@ impl Physics {
             self.links.retain(|_, j| self.joints.get(*j).is_some());
         }
     }
+
     pub fn get(&self, id: Id) -> &RigidBody {
         &self.bodies[self.handles[&id]]
     }
+
     pub fn get_mut(&mut self, id: Id) -> &mut RigidBody {
         &mut self.bodies[self.handles[&id]]
     }
+
     pub fn freeze(&mut self, id: Id, frozen: bool) {
         let b = self.get_mut(id);
         if frozen {
@@ -279,6 +293,7 @@ impl Physics {
             true,
         );
     }
+
     pub fn ray(&self, origin: Vec3, dir: Vec3, max: f32, filter: QueryFilter) -> Option<Hit> {
         let dir = dir.try_normalize()?;
         let ray = Ray::new(v(origin).into(), v(dir));
@@ -297,6 +312,7 @@ impl Physics {
             normal: g(hit.normal).try_normalize().unwrap_or(-dir),
         })
     }
+
     pub fn overlaps(&self, b: &Body, filter: QueryFilter) -> bool {
         self.query
             .intersection_with_shape(
@@ -308,6 +324,7 @@ impl Physics {
             )
             .is_some()
     }
+
     pub fn step(&mut self, gravity: f32) {
         if self.last_gravity != gravity {
             for (_, rb) in self.bodies.iter_mut() {
@@ -365,6 +382,7 @@ impl Physics {
             &(),
         );
     }
+
     pub fn sync(&mut self, parts: &mut Assembly) -> usize {
         let mut recoveries = 0;
         for (&id, body) in &mut parts.bodies {
@@ -393,6 +411,35 @@ impl Physics {
         }
         recoveries
     }
+
+    /// (base, carga, punto en la base). El id 0 representa el escenario.
+    /// A diferencia de los impactos, el apoyo persiste cuando la pila duerme.
+    pub fn supports(&self) -> impl Iterator<Item = (Id, Id, Vec3)> + '_ {
+        self.narrow.contact_pairs().filter_map(|pair| {
+            if !pair.has_any_active_contact {
+                return None;
+            }
+            let (manifold, contact) = pair.find_deepest_contact()?;
+            let y = manifold.data.normal.y;
+            if y.abs() < 0.5 || contact.dist > 0.002 {
+                return None;
+            }
+            let (base, load, point) = if y > 0. {
+                (pair.collider1, pair.collider2, contact.local_p1)
+            } else {
+                (pair.collider2, pair.collider1, contact.local_p2)
+            };
+            // Una fractura puede haber retirado un collider en este mismo paso.
+            let base = self.colliders.get(base)?;
+            let load = self.colliders.get(load)?;
+            Some((
+                base.user_data as Id,
+                load.user_data as Id,
+                g((base.position() * point).coords),
+            ))
+        })
+    }
+
     pub fn impacts(&self) -> impl Iterator<Item = Impact> + '_ {
         self.narrow.contact_pairs().filter_map(|pair| {
             if !pair.has_any_active_contact {
@@ -414,6 +461,7 @@ impl Physics {
             })
         })
     }
+
     pub fn load(&self, id: Id) -> f32 {
         self.links
             .get(&id)
