@@ -12,6 +12,7 @@ pub enum Entry {
     Prefab(Kit),
     Clipboard,
 }
+
 pub const CATEGORIES: [&str; 8] = [
     "Todo",
     "Formas",
@@ -30,6 +31,7 @@ impl Entry {
             .map(Self::Part)
             .chain(Kit::ALL.into_iter().map(Self::Prefab))
     }
+
     pub fn category(self) -> usize {
         match self {
             Self::Part(k) => k.spec().category + 1,
@@ -37,6 +39,7 @@ impl Entry {
             Self::Clipboard => 0,
         }
     }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Part(k) => k.spec().name,
@@ -44,11 +47,15 @@ impl Entry {
             Self::Clipboard => "Copia local",
         }
     }
+
     pub fn hint(self) -> &'static str {
         use Kind::*;
         match self {
             Self::Prefab(k) => k.hint(),
             Self::Part(k) => match k {
+                ExplosiveDrum => {
+                    "Lánzalo contra una superficie o enciende la mecha con Activar o Señal. Puede encender otros barriles."
+                }
                 Button => "Un toque o impacto da un pulso. Conecta con Señal a un actuador.",
                 Switch => "Conecta con Señal y pulsa E para encender o apagar.",
                 Sensor => "Detecta al jugador y cargas cercanas. Ajusta el radio en el inspector.",
@@ -74,6 +81,7 @@ impl Entry {
             Self::Clipboard => "Conserva las uniones internas, los materiales y la orientación.",
         }
     }
+
     pub fn assembly(self, clipboard: Option<&Assembly>) -> Option<Assembly> {
         let mut a = match self {
             Self::Part(kind) => {

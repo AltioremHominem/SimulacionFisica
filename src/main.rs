@@ -29,6 +29,7 @@ fn simulate(
     game.sim.events.clear();
     game.simulate(time.delta_secs());
 }
+
 #[derive(Resource, Default)]
 struct Run {
     capture: bool,
@@ -38,36 +39,57 @@ struct Run {
     gallery: bool,
     index: usize,
 }
+
 fn main() {
     let args = std::env::args().collect::<Vec<_>>();
     let has = |s: &str| args.iter().any(|a| a == s);
+    if has("--ayuda") || has("--help") || has("-h") {
+        println!(
+            "Dársena 09 · Taller de física
+Uso: simulacion [opciones]
+  --taller | --retos     Iniciar en la nave o en el patio (por defecto, muelle)
+  --menu | --inspector | --ensamble | --mundo
+                         Abrir una pestaña al iniciar
+  --silencio             Desactivar el audio
+  --captura              Guardar la vista inicial en capturas/ y salir
+  --galeria              Capturar los mapas y las herramientas y salir
+  --estres               Medir la simulación sin ventana
+  --rendimiento          Medir la simulación y los cuadros con ventana
+En el juego, pulsa H para consultar la guía y Tab para abrir el catálogo."
+        );
+        return;
+    }
     if has("--estres") {
         stress::headless();
         return;
     }
-    let map = if has("--taller") {
+    let measure = has("--rendimiento");
+    let gallery = !measure && has("--galeria");
+    let capture = gallery || (!measure && has("--captura"));
+    let map = if gallery || measure {
+        Map::Pier
+    } else if has("--taller") {
         Map::Works
     } else if has("--retos") {
         Map::Trials
     } else {
         Map::Pier
     };
-    let capture = has("--captura");
     let mut state = Game::new(map);
-    if has("--menu") {
-        state.open(Page::Catalog, false);
-    }
-    if has("--inspector") {
-        state.open(Page::Inspect, false);
-    }
-    if has("--ensamble") {
-        state.open(Page::Build, false);
-    }
-    if has("--mundo") {
-        state.open(Page::World, false);
+    if !gallery && !measure {
+        for (flag, page) in [
+            ("--mundo", Page::World),
+            ("--ensamble", Page::Build),
+            ("--inspector", Page::Inspect),
+            ("--menu", Page::Catalog),
+        ] {
+            if has(flag) {
+                state.open(page, false);
+                break;
+            }
+        }
     }
     let mut benchmark = stress::Bench::default();
-    let measure = has("--rendimiento");
     if measure {
         benchmark.start(&mut state.sim);
         state.settings = simulacion::settings::Settings::default();
@@ -95,7 +117,7 @@ fn main() {
     .insert_resource(Run {
         capture,
         measure,
-        gallery: has("--galeria"),
+        gallery,
         ..default()
     })
     .add_systems(
@@ -141,32 +163,37 @@ fn capture_run(
         return;
     }
     run.frame += 1;
-    let names = [
-        "puerto",
-        "catalogo",
-        "conjuntos",
-        "inspector",
-        "ensamble",
-        "mundo",
-        "archivos",
-        "ajustes",
-        "ayuda",
-        "taller",
-        "retos",
-        "previsualizacion",
-        "agarre",
-    ];
+    const LAST_VIEW: usize = 12;
     if run.frame == if run.index == 0 { 50 } else { 12 } {
+        let name = match run.index {
+            2 => "conjuntos",
+            11 => "previsualizacion",
+            12 => "agarre",
+            _ if game.panel.open => match game.panel.page {
+                Page::Catalog => "catalogo",
+                Page::Inspect => "inspector",
+                Page::Build => "ensamble",
+                Page::World => "mundo",
+                Page::Files => "archivos",
+                Page::Settings => "ajustes",
+                Page::Help => "ayuda",
+            },
+            _ => match game.sim.scene.map {
+                Map::Pier => "puerto",
+                Map::Works => "taller",
+                Map::Trials => "retos",
+            },
+        };
         let _ = std::fs::create_dir_all("capturas");
         commands
             .spawn(Screenshot::primary_window())
-            .observe(save_to_disk(format!("capturas/{}.png", names[run.index])))
+            .observe(save_to_disk(format!("capturas/{name}.png")))
             .observe(
                 |_: Trigger<bevy::render::view::screenshot::ScreenshotCaptured>,
                  mut run: ResMut<Run>| run.done = true,
             );
     }
-    if run.done && run.gallery && run.index + 1 < names.len() {
+    if run.done && run.gallery && run.index < LAST_VIEW {
         run.done = false;
         run.frame = 0;
         run.index += 1;

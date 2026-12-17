@@ -5,13 +5,19 @@ use simulacion::{
     construction::Assembly,
     editor::{EditResult, Editor},
     maps::{Map, TASKS},
+    model::Kind,
     persistence::{self, Persist},
     player::{Mode, MoveInput},
     settings::{Action, Settings},
     simulation::{Event as WorldEvent, Scene, Simulation},
     tools::{Grip, Tool, launch},
 };
-use std::{collections::BTreeSet, time::Instant};
+use std::{
+    collections::{BTreeSet, VecDeque},
+    time::Instant,
+};
+
+pub const BLAST_LIFETIME: f32 = 1.6;
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
@@ -24,6 +30,7 @@ pub enum Page {
     Settings,
     Help,
 }
+
 impl Page {
     pub const ALL: [Self; 7] = [
         Self::Catalog,
@@ -34,6 +41,7 @@ impl Page {
         Self::Settings,
         Self::Help,
     ];
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Catalog => "Catálogo",
@@ -46,6 +54,7 @@ impl Page {
         }
     }
 }
+
 #[derive(Default)]
 pub struct Panel {
     pub body_edit: Option<(Id, simulacion::model::Body)>,
@@ -63,6 +72,7 @@ pub struct Panel {
     pub lock_input: bool,
     pub exit: bool,
 }
+
 #[derive(Resource)]
 pub struct Game {
     pub sim: Simulation,
@@ -84,7 +94,9 @@ pub struct Game {
     pub last_action: Option<Tool>,
     pub hide_hud: bool,
     pub time_played: f32,
+    pub blasts: VecDeque<(Vec3, f32)>,
 }
+
 impl Game {
     pub fn new(map: Map) -> Self {
         let path = persistence::path::<Settings>(1);
@@ -113,6 +125,7 @@ impl Game {
             last_action: None,
             hide_hud: false,
             time_played: 0.,
+            blasts: VecDeque::new(),
             panel: Panel {
                 slot: 1,
                 last_saved: settings.clone(),
@@ -125,6 +138,7 @@ impl Game {
         }
         game
     }
+
     pub fn alpha(&self) -> f32 {
         if self.paused || self.panel.open {
             1.
@@ -132,20 +146,24 @@ impl Game {
             (self.accumulator / DT).clamp(0., 1.)
         }
     }
+
     pub fn say(&mut self, s: impl Into<String>) {
         self.notice = s.into();
         self.message_time = 2.7;
     }
+
     pub fn feedback(&mut self) {
         self.pulse = 1.;
         self.last_action = Some(self.tool);
     }
+
     pub fn change_tool(&mut self, t: Tool) {
         self.tool = t;
         self.sim.grip = None;
         self.edit.anchor = None;
         self.edit.preview = None;
     }
+
     pub fn report<T>(&mut self, result: EditResult<T>, success: &str) {
         match result {
             Ok(_) => {
@@ -155,6 +173,7 @@ impl Game {
             Err(e) => self.say(e),
         }
     }
+
     pub fn target(&self) -> Option<Id> {
         self.sim
             .grip
@@ -162,6 +181,7 @@ impl Game {
             .map(|g| g.primary)
             .or_else(|| self.sim.hit().filter(|hit| hit.id != 0).map(|hit| hit.id))
     }
+
     pub fn chosen(&self) -> BTreeSet<Id> {
         self.edit.group(if self.panel.open {
             self.panel.target
@@ -169,6 +189,7 @@ impl Game {
             self.target()
         })
     }
+
     pub fn open(&mut self, page: Page, held: bool) {
         self.panel.body_edit = None;
         self.panel.link_edit = None;
@@ -180,6 +201,7 @@ impl Game {
         self.panel.held = held;
         self.input = MoveInput::default();
     }
+
     pub fn close(&mut self) {
         self.panel.open = false;
         self.panel.binding = None;
@@ -188,12 +210,14 @@ impl Game {
             self.save_settings();
         }
     }
+
     pub fn save_settings(&mut self) {
         match persistence::save(&persistence::path::<Settings>(1), &self.settings) {
             Ok(()) => self.panel.last_saved = self.settings.clone(),
             Err(e) => self.say(format!("No se pudo guardar la configuración · {e}")),
         }
     }
+
     pub fn choose(&mut self, item: Entry) {
         self.settings.choose(item);
         self.edit.entry = item;
@@ -203,7 +227,9 @@ impl Game {
         self.close();
         self.say(format!("{}  ·  Clic para colocar", item.name()));
     }
+
     pub fn map(&mut self, map: Map) {
+        self.blasts.clear();
         self.edit.reset(&mut self.sim, map);
         self.change_tool(Tool::Gravity);
         self.paused = false;
@@ -211,6 +237,7 @@ impl Game {
         self.panel.target = None;
         self.say(map.name());
     }
+
     pub fn history(&mut self, redo: bool) {
         self.panel.body_edit = None;
         self.panel.link_edit = None;
@@ -219,9 +246,13 @@ impl Game {
         } else {
             self.edit.undo(&mut self.sim)
         };
+        if result.is_ok() {
+            self.blasts.clear();
+        }
         self.panel.target = self.target();
         self.report(result, if redo { "Rehecho" } else { "Deshecho" });
     }
+
     pub fn freeze(&mut self) {
         let ids = self.chosen();
         let freeze = ids
@@ -231,11 +262,13 @@ impl Game {
         let result = self.edit.freeze(&mut self.sim, &ids, freeze);
         self.report(result, if freeze { "Fijado" } else { "Liberado" });
     }
+
     pub fn delete(&mut self, ids: BTreeSet<Id>) {
         let result = self.edit.delete(&mut self.sim, &ids);
         self.panel.target = self.target();
         self.report(result, "Eliminado · Ctrl+Z para recuperar");
     }
+
     pub fn copy(&mut self, paste: bool) {
         let target = if self.panel.open {
             self.panel.target
@@ -253,16 +286,19 @@ impl Game {
             Err(e) => self.say(e),
         }
     }
+
     pub fn save_scene(&mut self) {
         let path = persistence::path::<Scene>(self.panel.slot);
         self.write_file(path, &self.sim.scene.clone());
     }
+
     fn write_file<T: Persist>(&mut self, path: std::path::PathBuf, data: &T) {
         match persistence::save(&path, data) {
             Ok(()) => self.say(format!("Guardado · {}", path.display())),
             Err(e) => self.say(format!("No se guardó · {e}")),
         }
     }
+
     pub fn save_kit(&mut self) {
         let target = if self.panel.open {
             self.panel.target
@@ -277,6 +313,7 @@ impl Game {
             Err(e) => self.say(e),
         }
     }
+
     pub fn load_scene(&mut self, backup: bool) {
         let mut path = persistence::path::<Scene>(self.panel.slot);
         if backup {
@@ -284,6 +321,7 @@ impl Game {
         }
         match persistence::load::<Scene>(&path) {
             Ok(scene) => {
+                self.blasts.clear();
                 self.edit.replace(&mut self.sim, scene);
                 self.change_tool(Tool::Gravity);
                 self.panel.target = None;
@@ -292,6 +330,7 @@ impl Game {
             Err(e) => self.say(format!("No se cargó · {e}")),
         }
     }
+
     pub fn load_kit(&mut self, backup: bool) {
         let mut path = persistence::path::<Assembly>(self.panel.slot);
         if backup {
@@ -308,11 +347,22 @@ impl Game {
     }
 
     pub fn activate(&mut self, id: Id) {
+        let Some(body) = self.sim.scene.parts.bodies.get(&id) else {
+            return;
+        };
+        if body.burning() {
+            return;
+        }
+        let lighting = body.kind == Kind::ExplosiveDrum;
         let before = self.sim.scene.clone();
         let state = self.sim.activate(id);
         if state.is_some() {
             self.edit.remember(&before);
             self.feedback();
+        }
+        if lighting {
+            self.message_time = 0.;
+            return;
         }
         self.say(match state {
             Some(true) => "En marcha",
@@ -320,6 +370,7 @@ impl Game {
             None => "Sin mando manual",
         });
     }
+
     pub fn mode(&mut self, mode: Mode) {
         self.sim.grip = None;
         if !self.sim.scene.player.set_mode(mode, &self.sim.physics) {
@@ -328,6 +379,7 @@ impl Game {
             self.say(self.sim.scene.player.mode.name());
         }
     }
+
     pub fn teleport(&mut self) {
         if let Some(hit) = self.sim.hit() {
             let dest = hit.point + hit.normal * 0.37 + Vec3::Y * 0.05;
@@ -340,6 +392,7 @@ impl Game {
             }
         }
     }
+
     pub fn hand(&mut self, left: bool, right: bool) {
         if self.sim.scene.player.mode == Mode::Spectator || !(left || right) {
             return;
@@ -449,6 +502,7 @@ impl Game {
             Tool::Place => {}
         }
     }
+
     pub fn simulate(&mut self, dt: f32) {
         self.message_time -= dt;
         self.pulse = (self.pulse - dt * 5.8).max(0.);
@@ -478,8 +532,17 @@ impl Game {
         if self.tool == Tool::Place && !self.panel.open {
             self.edit.aim(&self.sim);
         }
+        let now = self.sim.scene.elapsed;
+        self.blasts
+            .retain(|&(_, start)| now - start < BLAST_LIFETIME);
         for i in 0..self.sim.events.len() {
             match self.sim.events[i] {
+                WorldEvent::Explosion(pos) => {
+                    if self.blasts.len() == 8 {
+                        self.blasts.pop_front();
+                    }
+                    self.blasts.push_back((pos, now));
+                }
                 WorldEvent::Completed(j) => {
                     self.say(format!("Encargo {} cumplido · {}", j + 1, TASKS[j]))
                 }
@@ -492,5 +555,41 @@ impl Game {
                 _ => {}
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frames(game: &mut Game, count: usize) {
+        for _ in 0..count {
+            game.sim.events.clear();
+            game.simulate(1. / 60.);
+        }
+    }
+
+    #[test]
+    fn pier_chain_respects_pause_and_undo() {
+        let mut game = Game::new(Map::Pier);
+        game.sim.scene.player.yaw = -0.313;
+        game.sim.scene.player.pitch = -0.174;
+        frames(&mut game, 30);
+        let id = game.target().unwrap();
+        assert_eq!(game.sim.scene.parts.bodies[&id].kind, Kind::ExplosiveDrum);
+        game.activate(id);
+        game.paused = true;
+        frames(&mut game, 165);
+        assert_eq!(game.sim.scene.parts.bodies[&id].timer, 2.5);
+        game.once = true;
+        frames(&mut game, 3);
+        assert_eq!(game.sim.scene.parts.bodies[&id].timer, 2.5 - DT);
+        game.paused = false;
+        frames(&mut game, 170);
+        assert_eq!(game.blasts.len(), 2);
+        assert_eq!(game.sim.recoveries, 0);
+        game.history(false);
+        assert!(game.blasts.is_empty());
+        assert_eq!(game.sim.scene.parts.bodies[&id].timer, 0.);
     }
 }

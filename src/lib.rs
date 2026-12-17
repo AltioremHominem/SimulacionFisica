@@ -17,8 +17,10 @@ pub mod tools;
 
 pub const HZ: f32 = 120.0;
 pub const DT: f32 = 1.0 / HZ;
+
 pub type Id = u64;
 pub type Rgb = [u8; 3];
+
 pub const AMBER: Rgb = [255, 165, 47];
 pub const TEAL: Rgb = [23, 176, 165];
 pub const BLUE: Rgb = [48, 98, 145];

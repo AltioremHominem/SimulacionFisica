@@ -16,6 +16,7 @@ pub enum LinkKind {
     Distance,
     Signal,
 }
+
 impl LinkKind {
     pub const ALL: [Self; 9] = [
         Self::Weld,
@@ -28,6 +29,7 @@ impl LinkKind {
         Self::Distance,
         Self::Signal,
     ];
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Weld => "Soldadura",
@@ -41,9 +43,11 @@ impl LinkKind {
             Self::Signal => "Señal",
         }
     }
+
     pub fn can_drive(self) -> bool {
         matches!(self, Self::Hinge | Self::Axle | Self::Slider)
     }
+
     pub fn spans(self) -> bool {
         matches!(
             self,
@@ -62,6 +66,7 @@ pub struct Tuning {
     pub breaking: f32,
     pub motor: bool,
 }
+
 impl Default for Tuning {
     fn default() -> Self {
         Self {
@@ -92,6 +97,7 @@ impl Link {
     pub fn axis(&self, parts: &Assembly) -> Vec3 {
         parts.bodies[&self.a].pose.rot * self.local_a.rot * Vec3::X
     }
+
     pub fn anchors(&self, parts: &Assembly) -> (Vec3, Vec3) {
         (
             parts.bodies[&self.a].pose.transform(self.local_a.pos),
@@ -115,6 +121,7 @@ impl Assembly {
         self.bodies.insert(self.last, body);
         self.last
     }
+
     pub fn link(
         &mut self,
         a: Id,
@@ -158,10 +165,12 @@ impl Assembly {
         );
         self.last
     }
+
     pub fn remove(&mut self, id: Id) {
         self.bodies.remove(&id);
         self.links.retain(|_, link| link.a != id && link.b != id);
     }
+
     pub fn connected(&self, start: Id) -> BTreeSet<Id> {
         let mut result = BTreeSet::from([start]);
         let mut frontier = vec![start];
@@ -181,6 +190,7 @@ impl Assembly {
         }
         result
     }
+
     pub fn subset(&self, ids: &BTreeSet<Id>) -> Self {
         let mut out = self.clone();
         out.bodies.retain(|i, _| ids.contains(i));
@@ -188,6 +198,7 @@ impl Assembly {
             .retain(|_, l| ids.contains(&l.a) && ids.contains(&l.b));
         out
     }
+
     pub fn transform(&mut self, pose: Pose) {
         for body in self.bodies.values_mut() {
             body.pose = pose.compose(body.pose);
@@ -195,6 +206,7 @@ impl Assembly {
             body.spin = pose.rot * body.spin;
         }
     }
+
     pub fn bounds(&self) -> (Vec3, Vec3) {
         let mut low = Vec3::splat(f32::INFINITY);
         let mut high = -low;
@@ -205,6 +217,7 @@ impl Assembly {
         }
         (low, high)
     }
+
     pub fn recenter(&mut self) {
         if self.bodies.is_empty() {
             return;
@@ -216,6 +229,7 @@ impl Assembly {
             b.vel = Vec3::ZERO;
         }
     }
+
     pub fn merge(&mut self, other: &Self) -> Vec<Id> {
         let mut remap = BTreeMap::new();
         for (&id, b) in &other.bodies {

@@ -15,6 +15,7 @@ fn empty() -> Simulation {
     scene.parts = Assembly::default();
     Simulation::new(scene)
 }
+
 fn advance(sim: &mut Simulation, input: MoveInput, n: usize) {
     for _ in 0..n {
         sim.step(input, 3., 0.);
@@ -22,6 +23,7 @@ fn advance(sim: &mut Simulation, input: MoveInput, n: usize) {
     }
     assert_eq!(sim.recoveries, 0);
 }
+
 #[test]
 fn ramp_and_steps_are_walkable() {
     let mut s = empty();
@@ -49,6 +51,7 @@ fn ramp_and_steps_are_walkable() {
         s.scene.player
     );
 }
+
 #[test]
 fn crouch_cannot_stand_through_roof() {
     let mut s = empty();
@@ -84,6 +87,7 @@ fn crouch_cannot_stand_through_roof() {
     );
     assert!(!s.scene.player.low);
 }
+
 #[test]
 fn free_camera_returns_to_saved_view() {
     let mut s = empty();
@@ -103,6 +107,7 @@ fn free_camera_returns_to_saved_view() {
     assert_eq!(s.scene.player.mode, Mode::Walk);
     assert_eq!(s.scene.player.eye(), eyes);
 }
+
 #[test]
 fn jump_buffer_and_air_control() {
     let mut s = empty();
@@ -132,6 +137,7 @@ fn jump_buffer_and_air_control() {
     assert!(p.feet.x.abs() < 1e-4);
     assert!(steer.feet.x > 0.45);
 }
+
 #[test]
 fn slow_stack_sleeps_without_drift() {
     let mut s = empty();
@@ -145,6 +151,7 @@ fn slow_stack_sleeps_without_drift() {
     assert!(top.distance(Vec3::Y * 6.) < 0.1, "cima = {top}");
     assert!(s.physics.bodies.iter().all(|(_, rb)| rb.is_sleeping()));
 }
+
 #[test]
 fn angle_and_distance_control_of_group() {
     let mut s = empty();
@@ -180,6 +187,7 @@ fn angle_and_distance_control_of_group() {
     assert!((p.rot * Vec3::X).distance(Vec3::NEG_Z) < 0.015);
     assert!((p.pos - q.pos).distance(Vec3::Z * 1.5) < 0.03);
 }
+
 #[test]
 fn switch_timer_and_thruster_work() {
     let mut s = empty();
@@ -204,6 +212,7 @@ fn switch_timer_and_thruster_work() {
     advance(&mut s, MoveInput::default(), 120);
     assert!(s.scene.parts.bodies[&dest].enabled);
 }
+
 #[test]
 fn automatic_rescue_keeps_whole_assembly() {
     let mut s = empty();

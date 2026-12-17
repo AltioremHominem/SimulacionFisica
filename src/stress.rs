@@ -47,6 +47,7 @@ pub fn create(count: usize) -> Simulation {
     }
     sim
 }
+
 #[derive(Default)]
 struct Samples(Vec<f64>);
 impl Samples {
@@ -57,6 +58,7 @@ impl Samples {
         (avg, self.0[n * 95 / 100], self.0[n * 99 / 100])
     }
 }
+
 #[derive(Resource, Default)]
 pub struct Bench {
     pub active: bool,
@@ -67,6 +69,7 @@ pub struct Bench {
     min_active: usize,
     last: Option<Instant>,
 }
+
 impl Bench {
     pub fn start(&mut self, sim: &mut Simulation) {
         self.active = true;
@@ -77,6 +80,7 @@ impl Bench {
         self.steps.0.clear();
         self.last = None;
     }
+
     fn step(&mut self, sim: &mut Simulation) {
         sim.events.clear();
         for _ in 0..2 {
@@ -96,6 +100,7 @@ impl Bench {
         self.min_active = self.min_active.min(awake);
         self.frame += 1;
     }
+
     fn report(&mut self, sim: &Simulation) {
         let (mean, p95, p99) = self.steps.summary();
         println!(
@@ -118,6 +123,7 @@ impl Bench {
         assert_eq!(sim.recoveries, 0);
     }
 }
+
 pub fn headless() {
     let mut b = Bench::default();
     for (index, &count) in COUNTS.iter().enumerate() {

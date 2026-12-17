@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 pub const HEIGHT: f32 = 1.8;
 pub const LOW: f32 = 1.12;
 const RADIUS: f32 = 0.31;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mode {
     #[default]
@@ -21,6 +22,7 @@ pub enum Mode {
     Noclip,
     Spectator,
 }
+
 impl Mode {
     pub fn name(self) -> &'static str {
         match self {
@@ -30,6 +32,7 @@ impl Mode {
             Self::Spectator => "Cámara libre",
         }
     }
+
     pub fn collides(self) -> bool {
         matches!(self, Self::Walk | Self::Fly)
     }
@@ -60,6 +63,7 @@ pub struct Player {
     eye_height: f32,
     step_offset: f32,
 }
+
 impl Player {
     pub fn valid(&self) -> bool {
         let pose_ok =
@@ -72,6 +76,7 @@ impl Player {
             && self.grace.is_finite()
             && self.return_to.is_none_or(|(p, y, x, _)| pose_ok(p, y, x))
     }
+
     pub fn new(feet: Vec3) -> Self {
         Self {
             feet,
@@ -88,22 +93,28 @@ impl Player {
             step_offset: 0.,
         }
     }
+
     pub fn eye(&self) -> Vec3 {
         self.feet + Vec3::Y * (self.eye_height + self.step_offset)
     }
+
     pub fn rotation(&self) -> Quat {
         Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch)
     }
+
     pub fn dir(&self) -> Vec3 {
         self.rotation() * Vec3::NEG_Z
     }
+
     pub fn height(&self) -> f32 {
         if self.low { LOW } else { HEIGHT }
     }
+
     pub fn look(&mut self, dx: f32, dy: f32) {
         self.yaw = (self.yaw - dx).rem_euclid(std::f32::consts::TAU);
         self.pitch = (self.pitch - dy).clamp(-1.55, 1.55);
     }
+
     pub fn clear_at(&self, pos: Vec3, height: f32, physics: &Physics) -> bool {
         let capsule = Capsule::new_y(height * 0.5 - RADIUS, RADIUS);
         let center = iso(Pose::at(pos + Vec3::Y * (height * 0.5)));
@@ -118,6 +129,7 @@ impl Player {
             )
             .is_none()
     }
+
     pub fn set_mode(&mut self, target: Mode, physics: &Physics) -> bool {
         if self.mode == Mode::Spectator
             && let Some((p, y, pitch, m)) = self.return_to.take()
@@ -145,6 +157,7 @@ impl Player {
         self.teleport(self.feet);
         true
     }
+
     pub fn teleport(&mut self, p: Vec3) {
         self.feet = p;
         self.vel = Vec3::ZERO;
@@ -153,6 +166,7 @@ impl Player {
         self.step_offset = 0.;
         self.grounded = false;
     }
+
     pub fn step(
         &mut self,
         input: MoveInput,

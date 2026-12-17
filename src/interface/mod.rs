@@ -47,16 +47,20 @@ fn style(ctx: &Context) {
             .insert(TextStyle::Heading, FontId::proportional(23.));
     });
 }
+
 fn label(p: &Painter, at: Pos2, align: Align2, text: impl ToString, size: f32, color: Color32) {
     p.text(at, align, text, FontId::proportional(size), color);
 }
+
 fn mono(p: &Painter, at: Pos2, align: Align2, text: impl ToString, size: f32, color: Color32) {
     p.text(at, align, text, FontId::monospace(size), color);
 }
+
 fn button(ui: &mut Ui, text: impl ToString, color: Color32) -> bool {
     ui.add(Button::new(RichText::new(text.to_string()).strong().color(BLACK)).fill(color))
         .clicked()
 }
+
 fn region(ui: &mut Ui, id: &str, rect: Rect, add: impl FnOnce(&mut Ui)) {
     let mut sub = ui.new_child(
         UiBuilder::new()
@@ -67,6 +71,7 @@ fn region(ui: &mut Ui, id: &str, rect: Rect, add: impl FnOnce(&mut Ui)) {
     sub.set_clip_rect(rect);
     add(&mut sub);
 }
+
 fn mark(p: &Painter, pos: Pos2, size: f32) {
     p.rect_filled(Rect::from_min_size(pos, Vec2::splat(size)), 4, GOLD);
     let at = |x: f32, y: f32| pos + vec2(x, y) * size;

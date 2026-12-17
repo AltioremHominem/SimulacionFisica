@@ -14,9 +14,11 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 pub fn tint(c: Rgb) -> Color {
     Color::srgb_u8(c[0], c[1], c[2])
 }
+
 pub fn shade(c: Rgb, amount: f32) -> Rgb {
     c.map(|v| (v as f32 * amount) as u8)
 }
+
 pub fn transform(p: Pose) -> Transform {
     Transform::from_translation(p.pos).with_rotation(p.rot)
 }
@@ -70,31 +72,81 @@ impl Batch {
             self.0 = Some(mesh);
         }
     }
+
     pub fn part(&mut self, shape: Shape, pose: Pose, s: Vec3, c: Rgb) {
         self.add(basic(shape, s), pose, c);
     }
+
     pub fn cube(&mut self, p: Vec3, s: Vec3, c: Rgb) {
         self.part(Shape::Box, Pose::at(p), s, c);
     }
+
     pub fn cyl(&mut self, p: Vec3, d: f32, h: f32, c: Rgb) {
         self.part(Shape::Cylinder, Pose::at(p), vec3(d, h, d), c);
     }
+
     pub fn piece(&mut self, p: Vec3, q: Quat, s: Vec3, c: Rgb) {
         self.part(Shape::Box, Pose { pos: p, rot: q }, s, c);
     }
+
     pub fn rod(&mut self, p: Vec3, q: Quat, d: f32, h: f32, c: Rgb) {
         self.part(Shape::Cylinder, Pose { pos: p, rot: q }, vec3(d, h, d), c);
     }
+
     pub fn beam(&mut self, a: Vec3, b: Vec3, width: f32, c: Rgb) {
         let q = Quat::from_rotation_arc(Vec3::Y, (b - a).normalize());
         self.piece((a + b) * 0.5, q, vec3(width, a.distance(b), width), c);
     }
+
     pub fn finish(self) -> Mesh {
         self.0.expect("Lote geométrico vacío")
     }
+
     pub fn take(self) -> Option<Mesh> {
         self.0
     }
+}
+
+fn hazard_marks(m: &mut Batch, s: Vec3) {
+    for y in [-0.26, 0.26] {
+        m.cyl(Vec3::Y * y * s.y, s.x * 1.03, s.y * 0.105, INK);
+        for i in 0..16 {
+            let q = Quat::from_rotation_y(TAU * i as f32 / 16.);
+            m.piece(
+                q * (vec3(0., y, 0.517) * s),
+                q * Quat::from_rotation_z(-0.5),
+                vec3(0.09, 0.096, 0.018) * s,
+                AMBER,
+            );
+        }
+    }
+
+    let width = s.x.min(s.y * 0.72);
+    for i in 0..4 {
+        let q = Quat::from_rotation_y(i as f32 * FRAC_PI_2);
+        let face = |depth| q * Vec3::Z * s.x * depth;
+        let diamond = q * Quat::from_rotation_z(PI * 0.25);
+        for (z, scale, color) in [(0.502, 0.35, PALE), (0.513, 0.29, INK)] {
+            m.piece(
+                face(z),
+                diamond,
+                vec3(width * scale, width * scale, 0.013 * s.z),
+                color,
+            );
+        }
+        for ray in 0..4 {
+            let rot = q * Quat::from_rotation_z(ray as f32 * PI * 0.25);
+            m.piece(
+                face(0.523),
+                rot,
+                vec3(width * 0.22, width * 0.037, 0.01 * s.z),
+                AMBER,
+            );
+        }
+    }
+    let cap = vec3(0.23, 0.51, 0.) * s;
+    m.cyl(cap, s.x * 0.23, s.y * 0.045, INK);
+    m.cyl(cap + Vec3::Y * s.y * 0.025, s.x * 0.13, s.y * 0.025, AMBER);
 }
 
 pub fn body_mesh(b: &Body) -> Mesh {
@@ -187,7 +239,7 @@ pub fn body_mesh(b: &Body) -> Mesh {
                 }
             }
         }
-        Drum | Cylinder | Motor | Piston | Thruster => {
+        Drum | ExplosiveDrum | Cylinder | Motor | Piston | Thruster => {
             for y in [-0.48, -0.23, 0.23, 0.48] {
                 m.cyl(
                     Vec3::Y * (s.y * y),
@@ -196,7 +248,9 @@ pub fn body_mesh(b: &Body) -> Mesh {
                     if y.abs() > 0.4 { INK } else { dark },
                 );
             }
-            if b.kind == Drum {
+            if b.kind == ExplosiveDrum {
+                hazard_marks(&mut m, s);
+            } else if b.kind == Drum {
                 m.cyl(Vec3::ZERO, s.x * 1.009, s.y * 0.24, PALE);
                 m.cyl(vec3(0.26, 0.51, 0.) * s, s.x * 0.19, s.y * 0.048, INK);
                 for side in [-1., 1.] {
@@ -404,6 +458,7 @@ pub fn body_mesh(b: &Body) -> Mesh {
     }
     m.finish()
 }
+
 const DARK_STEEL: Rgb = [52, 72, 78];
 
 pub fn sky_mesh() -> Mesh {

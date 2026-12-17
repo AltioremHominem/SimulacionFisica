@@ -53,7 +53,14 @@ pub fn signals(a: &mut Assembly, p: &mut Physics, player: Vec3) {
         *targets.entry(link.b).or_insert(false) |= on;
     }
     for (&id, &on) in &targets {
-        a.bodies.get_mut(&id).unwrap().enabled = on;
+        let b = a.bodies.get_mut(&id).unwrap();
+        if b.kind == Kind::ExplosiveDrum {
+            if on {
+                b.ignite(b.power);
+            }
+        } else {
+            b.enabled = on;
+        }
     }
     for (&id, link) in &mut a.links {
         if !link.tune.motor || !link.kind.can_drive() {
@@ -69,9 +76,14 @@ pub fn signals(a: &mut Assembly, p: &mut Physics, player: Vec3) {
 }
 
 pub fn activate(a: &mut Assembly, p: &mut Physics, id: Id) -> Option<bool> {
-    let b = a.bodies.get(&id)?;
+    let b = a.bodies.get_mut(&id)?;
+    if b.kind == Kind::ExplosiveDrum {
+        b.ignite(b.power);
+        return Some(true);
+    }
+    let input = b.kind.is_input();
     let group = a.connected(id);
-    let switch = if b.kind.is_input() {
+    let switch = if input {
         Some(id)
     } else {
         group.iter().copied().find(|i| a.bodies[i].kind.is_input())
@@ -101,7 +113,7 @@ pub fn activate(a: &mut Assembly, p: &mut Physics, id: Id) -> Option<bool> {
     }
     for i in group {
         let b = a.bodies.get_mut(&i).unwrap();
-        if b.kind.is_device() {
+        if b.kind.is_device() && b.kind != Kind::ExplosiveDrum {
             let on = *status.get_or_insert(!b.enabled);
             b.enabled = on;
         }

@@ -13,9 +13,11 @@ fn floor() -> Body {
         .sized(vec3(16., 1., 16.))
         .fixed()
 }
+
 fn empty(parts: &Assembly) -> Physics {
     Physics::new(parts, std::iter::empty())
 }
+
 fn tick(physics: &mut Physics, parts: &mut Assembly, gravity: f32, n: usize) {
     for _ in 0..n {
         physics.step(gravity);
@@ -37,6 +39,7 @@ fn free_fall_from_rest() {
         b.pose.pos.y
     );
 }
+
 #[test]
 fn impulse_divided_by_mass() {
     let mut a = Assembly::default();
@@ -47,6 +50,7 @@ fn impulse_divided_by_mass() {
     launch(&mut p, id, Vec3::Z);
     assert!(g(*p.get(id).linvel()).z > 10.);
 }
+
 #[test]
 fn rebound_and_ccd() {
     let mut a = Assembly::default();
@@ -60,6 +64,7 @@ fn rebound_and_ccd() {
     let b = &a.bodies[&id];
     assert!(b.pose.pos.y > 0. && b.vel.y > 0., "{b:?}");
 }
+
 #[test]
 fn friction_shortens_slide() {
     fn distance(f: f32) -> f32 {
@@ -81,6 +86,7 @@ fn friction_shortens_slide() {
     assert!((rough - ideal).abs() < 0.3, "x = {rough}");
     assert!(distance(0.01) > rough + 1.5);
 }
+
 #[test]
 fn spring_equilibrium() {
     let mut a = Assembly::default();
@@ -100,6 +106,7 @@ fn spring_equilibrium() {
         "elongación = {extension}"
     );
 }
+
 #[test]
 fn rigid_and_radial_joints() {
     for kind in [
@@ -138,6 +145,7 @@ fn rigid_and_radial_joints() {
         );
     }
 }
+
 #[test]
 fn hinge_motor_turns_and_stays_on_axis() {
     let mut a = Assembly::default();
@@ -159,6 +167,7 @@ fn hinge_motor_turns_and_stays_on_axis() {
     assert!(b.pose.pos.distance(Vec3::Y) < 0.015);
     assert!((b.spin.y - 3.).abs() < 0.1, "{b:?}");
 }
+
 #[test]
 fn grip_respects_wall_and_weight() {
     let player = Player::new(Vec3::ZERO);
@@ -187,6 +196,7 @@ fn grip_respects_wall_and_weight() {
     assert!(travel(8., false) > travel(180., false) + 0.15);
     assert!(travel(180., true) > travel(180., false) + 0.15);
 }
+
 #[test]
 fn walk_jump_and_flight_modes() {
     let mut player = Player::new(Vec3::Y * 0.06);

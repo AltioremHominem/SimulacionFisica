@@ -15,12 +15,14 @@ fn run(sim: &mut Simulation, steps: usize) {
     }
     assert_eq!(sim.recoveries, 0);
 }
+
 fn kit(k: Kit) -> Simulation {
     let mut scene = Scene::new(Map::Pier);
     scene.parts = k.assemble();
     scene.parts.transform(Pose::at(Vec3::Y * 0.02));
     Simulation::new(scene)
 }
+
 #[test]
 fn initial_maps_are_stable() {
     for map in Map::ALL {
@@ -46,6 +48,7 @@ fn initial_maps_are_stable() {
         );
     }
 }
+
 #[test]
 fn every_kit_stays_finite() {
     for k in Kit::ALL {
@@ -63,6 +66,7 @@ fn every_kit_stays_finite() {
         );
     }
 }
+
 #[test]
 fn wired_control_can_start_and_stop() {
     let mut s = kit(Kit::Rotor);
@@ -73,6 +77,7 @@ fn wired_control_can_start_and_stop() {
     run(&mut s, 240);
     assert!(s.scene.parts.bodies[&2].spin.y.abs() < 0.1);
 }
+
 #[test]
 fn buggy_moves() {
     let mut s = kit(Kit::Buggy);
@@ -81,6 +86,7 @@ fn buggy_moves() {
     let b = &s.scene.parts.bodies[&1];
     assert!(b.pose.pos.z < -2., "{b:?}");
 }
+
 #[test]
 fn glass_breaks_without_mass_loss() {
     let mut s = Simulation::new(Scene::new(Map::Trials));
@@ -104,6 +110,7 @@ fn glass_breaks_without_mass_loss() {
         .sum::<f32>();
     assert!((kg - 11.).abs() < 1e-4);
 }
+
 #[test]
 fn weld_breaks_under_load() {
     let mut s = kit(Kit::Spring);
@@ -120,6 +127,7 @@ fn weld_breaks_under_load() {
     run(&mut s, 1);
     assert_eq!(s.physics.joints.len(), 0);
 }
+
 #[test]
 fn sensor_drives_gate() {
     let mut s = kit(Kit::Gate);
@@ -133,6 +141,7 @@ fn sensor_drives_gate() {
     run(&mut s, 240);
     assert!(s.scene.parts.bodies[&2].pose.pos.y < 1.4);
 }
+
 #[test]
 fn connected_copy_and_delete() {
     let mut scene = Scene::new(Map::Pier);

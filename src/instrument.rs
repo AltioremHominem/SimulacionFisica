@@ -14,6 +14,7 @@ pub fn install(app: &mut App) {
     app.add_systems(Startup, setup)
         .add_systems(Update, display.after(crate::simulate));
 }
+
 #[derive(Component)]
 enum Module {
     Shell,
@@ -21,6 +22,7 @@ enum Module {
     Fingers(f32),
     Led,
 }
+
 #[derive(Component)]
 struct DeviceCamera;
 const DEEP: [u8; 3] = [20, 31, 39];

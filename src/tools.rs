@@ -18,6 +18,7 @@ pub enum Tool {
     Place,
     Salvage,
 }
+
 impl Tool {
     pub fn name(self) -> &'static str {
         match self {
@@ -83,10 +84,12 @@ impl Grip {
             target: b.pose.pos,
         })
     }
+
     pub fn scroll(&mut self, amount: f32) {
         self.distance = (self.distance + amount * (0.12 * self.distance).max(0.25))
             .clamp(self.min_distance, if self.precision { 35. } else { 12. });
     }
+
     pub fn rotate(&mut self, player: &Player, dx: f32, dy: f32, roll: f32) {
         let right = player.rotation() * Vec3::X;
         self.rotation = (Quat::from_axis_angle(player.dir(), roll)
@@ -95,11 +98,13 @@ impl Grip {
             * self.rotation)
             .normalize();
     }
+
     pub fn snap_rotation(&mut self, increment: f32) {
         let (y, x, z) = self.rotation.to_euler(bevy::math::EulerRot::YXZ);
         let round = |a: f32| (a / increment).round() * increment;
         self.rotation = Quat::from_euler(bevy::math::EulerRot::YXZ, round(y), round(x), round(z));
     }
+
     pub fn pull(
         &mut self,
         parts: &Assembly,

@@ -13,6 +13,7 @@ use std::{
 const RATE: f32 = 48000.;
 const CHUNK: usize = 240;
 const VOICES: usize = 24;
+
 #[derive(Clone, Copy)]
 struct Note {
     pitch: f32,
@@ -24,6 +25,7 @@ struct Note {
     ring: f32,
     delay: f32,
 }
+
 impl Note {
     fn tone(pitch: f32, gain: f32, seconds: f32) -> Self {
         Self {
@@ -37,6 +39,21 @@ impl Note {
             delay: 0.,
         }
     }
+
+    fn explosion() -> [Self; 3] {
+        let mut crack = Self::tone(172., 0.46, 0.16);
+        crack.grit = 0.94;
+        let mut boom = Self::tone(83., 0.57, 0.86);
+        boom.delay = 0.013;
+        boom.bend = -0.38;
+        boom.ring = 1.35;
+        boom.grit = 0.32;
+        let mut tail = Self::tone(44., 0.28, 1.35);
+        tail.delay = 0.069;
+        tail.grit = 0.64;
+        [crack, boom, tail]
+    }
+
     fn impact(mat: Material, kg: f32, impulse: f32) -> Self {
         let (decay, grit, ring, bend) = match mat {
             Material::Wood => (0.06, 0.45, 1.62, -0.15),
@@ -60,11 +77,13 @@ impl Note {
         }
     }
 }
+
 struct Voice {
     note: Note,
     age: f32,
     phase: f32,
 }
+
 impl Voice {
     fn new(note: Note) -> Self {
         Self {
@@ -73,6 +92,7 @@ impl Voice {
             phase: 0.,
         }
     }
+
     fn next(&mut self, noise: f32) -> (f32, f32) {
         let n = self.note;
         self.age += 1. / RATE;
@@ -90,6 +110,7 @@ impl Voice {
         (amp * (1. - n.pan).sqrt(), amp * (1. + n.pan).sqrt())
     }
 }
+
 #[derive(Default)]
 struct Mixer {
     voices: Vec<Voice>,
@@ -98,6 +119,7 @@ struct Mixer {
     hum_target: f32,
     phase: f32,
 }
+
 impl Mixer {
     fn play(&mut self, n: Note) {
         if self.voices.len() >= VOICES {
@@ -105,6 +127,7 @@ impl Mixer {
         }
         self.voices.push(Voice::new(n));
     }
+
     fn render(&mut self) -> [u8; 4 * CHUNK] {
         let mut data = [0; 4 * CHUNK];
         for frame in data.as_chunks_mut::<4>().0 {
@@ -132,6 +155,7 @@ enum Signal {
     Play(Note),
     Hum(f32),
 }
+
 #[derive(Resource)]
 pub struct Audio {
     tx: Option<SyncSender<Signal>>,
@@ -179,6 +203,7 @@ fn output() -> Option<Child> {
     }
     None
 }
+
 fn worker(rx: Receiver<Signal>) {
     let Some(mut child) = output() else {
         eprintln!("Dársena 09 · Sin pw-cat ni pacat. Audio desactivado.");
@@ -202,6 +227,7 @@ fn worker(rx: Receiver<Signal>) {
     drop(pipe);
     let _ = child.wait();
 }
+
 impl Audio {
     pub fn start(active: bool) -> Self {
         let tx = if active {
@@ -222,6 +248,7 @@ impl Audio {
             cooldown: 0.,
         }
     }
+
     fn send(&self, s: Signal) {
         if let Some(tx) = &self.tx {
             let _ = tx.try_send(s);
@@ -280,8 +307,23 @@ pub fn feedback(mut audio: ResMut<Audio>, mut game: ResMut<Game>, time: Res<Time
     }
     audio.cooldown -= dt;
     let mut best = None;
+    let mut nearest_blast = None;
+    let mut tick = None;
     for event in &game.sim.events {
         match *event {
+            ImpactEvent::FuseTick(pos) => {
+                let n = spatial(Note::tone(920., 0.16, 0.08), pos);
+                if tick.is_none_or(|b: Note| n.gain > b.gain) {
+                    tick = Some(n);
+                }
+            }
+            ImpactEvent::Explosion(pos) => {
+                if nearest_blast.is_none_or(|p: Vec3| {
+                    p.distance_squared(player.eye()) > pos.distance_squared(player.eye())
+                }) {
+                    nearest_blast = Some(pos);
+                }
+            }
             ImpactEvent::Contact { impact, mat, mass } if audio.cooldown <= 0. => {
                 let n = spatial(Note::impact(mat, mass, impact.impulse), impact.at);
                 if best.is_none_or(|b: Note| b.gain < n.gain) {
@@ -311,7 +353,14 @@ pub fn feedback(mut audio: ResMut<Audio>, mut game: ResMut<Game>, time: Res<Time
             _ => {}
         }
     }
-    if let Some(n) = best
+    if let Some(pos) = nearest_blast {
+        for n in Note::explosion() {
+            audio.send(Signal::Play(spatial(n, pos)));
+        }
+        audio.cooldown = 0.1;
+    } else if let Some(n) = tick {
+        audio.send(Signal::Play(n));
+    } else if let Some(n) = best
         && n.gain > 0.008
     {
         audio.send(Signal::Play(n));
@@ -336,6 +385,25 @@ pub fn feedback(mut audio: ResMut<Audio>, mut game: ResMut<Game>, time: Res<Time
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explosion_has_an_attack_and_fades_to_silence() {
+        let mut mixer = Mixer::default();
+        for note in Note::explosion() {
+            mixer.play(note);
+        }
+        assert!(mixer.render().iter().any(|&byte| byte != 0));
+        for _ in 0..100 {
+            mixer.render();
+        }
+        assert!(mixer.render().iter().any(|&byte| byte != 0));
+        for _ in 0..520 {
+            mixer.render();
+        }
+        assert!(mixer.voices.is_empty());
+        assert!(mixer.render().iter().all(|&byte| byte == 0));
+    }
+
     #[test]
     fn stereo_tones_have_finite_duration_and_pan() {
         let mut mixer = Mixer::default();

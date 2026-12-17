@@ -1,6 +1,7 @@
 use super::*;
 use simulacion::{
-    maps::{Map, TASKS},
+    maps::{Map, STABLE_TIME, TASKS},
+    model::Kind,
     player::Mode,
     tools::Tool,
 };
@@ -15,6 +16,7 @@ fn box_fill(p: &Painter, r: Rect) {
         StrokeKind::Inside,
     );
 }
+
 fn symbol(p: &Painter, c: Pos2, tool: Tool, col: Color32) {
     let s = Stroke::new(1.8f32, col);
     let line = |a: f32, b: f32, x: f32, y: f32| {
@@ -70,10 +72,53 @@ fn symbol(p: &Painter, c: Pos2, tool: Tool, col: Color32) {
         }
     }
 }
+
 fn context(g: &Game) -> String {
     let key = |a| g.settings.key_label(a);
     if g.sim.scene.player.mode == Mode::Spectator {
         return format!("{}   Volver al jugador", key(Action::Camera));
+    }
+    let target = g.target();
+    if let Some(id) = target
+        && let Some(b) = g.sim.scene.parts.bodies.get(&id)
+        && b.kind == Kind::ExplosiveDrum
+        && matches!(g.tool, Tool::Gravity | Tool::Precision)
+    {
+        if b.timer > 0. && g.sim.grip.is_none() {
+            return "Mecha encendida   ·   Aléjate".into();
+        }
+        let action = match g.tool {
+            Tool::Gravity if !b.frozen => {
+                if g.settings.swap_gravity {
+                    "Der.   Lanzar"
+                } else {
+                    "Izq.   Lanzar"
+                }
+            }
+            Tool::Precision if !b.frozen => {
+                if g.settings.swap_precision {
+                    "Der.   Sujetar / soltar"
+                } else {
+                    "Izq.   Sujetar / soltar"
+                }
+            }
+            _ => {
+                return format!(
+                    "{}   Encender    /    {}   Liberar",
+                    key(Action::Use),
+                    key(Action::Freeze)
+                );
+            }
+        };
+        return if b.timer > 0. {
+            format!("{action}   ·   Mecha encendida")
+        } else {
+            format!(
+                "{}   Encender ({:.1} s)    /    {action}",
+                key(Action::Use),
+                b.power
+            )
+        };
     }
     if g.sim.grip.is_some() {
         return format!(
@@ -82,7 +127,7 @@ fn context(g: &Game) -> String {
             key(Action::Freeze)
         );
     }
-    if let Some(id) = g.target()
+    if let Some(id) = target
         && (g.sim.scene.parts.bodies[&id].kind.is_device()
             || g.sim
                 .scene
@@ -131,6 +176,51 @@ fn context(g: &Game) -> String {
     }
 }
 
+fn fuse_warning(p: &Painter, screen: Rect, g: &Game) {
+    let scene = &g.sim.scene;
+    let center = screen.center();
+    let eye = scene.player.eye();
+    let warning = scene
+        .parts
+        .bodies
+        .iter()
+        .filter(|(_, b)| b.burning())
+        .filter(|&(id, b)| {
+            eye.distance_squared(b.pose.pos) < 100.
+                || g.sim.grip.as_ref().is_some_and(|grip| grip.primary == *id)
+        })
+        .min_by(|(_, a), (_, b)| a.timer.total_cmp(&b.timer));
+    if let Some((_, drum)) = warning {
+        let distance = eye.distance(drum.pose.pos);
+        let at = if screen.width() > 1020. && !g.paused {
+            screen.center_top() + vec2(0., 42.)
+        } else {
+            center - vec2(0., 79.)
+        };
+        let rect = Rect::from_center_size(at, vec2(250., 37.));
+        box_fill(p, rect);
+        let color = if drum.timer < 1. { CORAL } else { GOLD };
+        let line = rect.left_bottom() + vec2(6., -3.);
+        let fraction = (drum.timer / drum.power).min(1.);
+        p.line_segment(
+            [line, line + vec2((rect.width() - 12.) * fraction, 0.)],
+            Stroke::new(2f32, color),
+        );
+        mono(
+            p,
+            rect.center(),
+            Align2::CENTER_CENTER,
+            format!(
+                "MECHA  {:.1} s    /    {:.1} m",
+                drum.timer.max(0.1),
+                distance
+            ),
+            15.,
+            color,
+        );
+    }
+}
+
 pub(super) fn draw(ctx: &Context, g: &Game) {
     let p = &ctx.layer_painter(LayerId::new(Order::Foreground, Id::new("hud")));
     let screen = ctx.screen_rect();
@@ -158,11 +248,12 @@ pub(super) fn draw(ctx: &Context, g: &Game) {
     let corner = screen.right_top() + vec2(-20., 19.);
     let scene = &g.sim.scene;
     if scene.map == Map::Trials {
-        let block = Rect::from_min_size(corner - vec2(345., 0.), vec2(345., 117.));
+        let block = Rect::from_min_size(corner - vec2(345., 0.), vec2(345., 142.));
         box_fill(p, block);
         for (i, task) in TASKS.iter().enumerate() {
             let done = scene.trials.complete[i];
-            let pt = block.min + vec2(15., 19. + 25. * i as f32);
+            let color = if done { AQUA } else { [GOLD, AQUA, CORAL][i] };
+            let pt = block.min + vec2(15., 17. + 34. * i as f32);
             mono(
                 p,
                 pt,
@@ -173,7 +264,7 @@ pub(super) fn draw(ctx: &Context, g: &Game) {
                     format!("0{}", i + 1)
                 },
                 14.,
-                if done { AQUA } else { [GOLD, AQUA, CORAL][i] },
+                color,
             );
             label(
                 p,
@@ -183,17 +274,35 @@ pub(super) fn draw(ctx: &Context, g: &Game) {
                 14.,
                 if done { AQUA } else { LIT },
             );
+            let progress = if done {
+                1.
+            } else if i < 2 {
+                scene.trials.stable[i] / STABLE_TIME
+            } else {
+                scene.trials.broken as f32 / 3.
+            };
+            let track = Rect::from_min_size(pt + vec2(30., 12.), vec2(285., 3.));
+            p.rect_filled(track, 1, BORDER);
+            if progress > 0. {
+                let fill = vec2(track.width() * progress.min(1.), track.height());
+                p.rect_filled(Rect::from_min_size(track.min, fill), 1, color);
+            }
         }
+        let finished = scene.trials.complete.iter().all(|&done| done);
         mono(
             p,
             block.left_bottom() + vec2(15., -19.),
             Align2::LEFT_CENTER,
-            format!(
-                "Carga {:.1} / 55 kg    Vidrio {} / 3",
-                g.sim.cargo_mass, scene.trials.broken
-            ),
+            if finished {
+                "3/3 cumplidos    F3 · Repetir patio".into()
+            } else {
+                format!(
+                    "Carga {:.1} / 55 kg    Vidrio {} / 3",
+                    g.sim.cargo_mass, scene.trials.broken
+                )
+            },
             13.,
-            GOLD,
+            if finished { AQUA } else { GOLD },
         );
     } else if g.settings.hints {
         let shortcuts = Rect::from_min_size(corner - vec2(231., 0.), vec2(231., 37.));
@@ -230,6 +339,7 @@ pub(super) fn draw(ctx: &Context, g: &Game) {
         _ => AQUA,
     };
     if state != Mode::Spectator {
+        fuse_warning(p, screen, g);
         let r = 7. + g.pulse * 5.;
         let hit = g.target();
         let col = if hit.is_some() { accent } else { LIT };
