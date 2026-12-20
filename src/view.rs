@@ -28,6 +28,8 @@ struct Landscape;
 #[derive(Component)]
 struct Sky;
 #[derive(Component)]
+struct Coastal;
+#[derive(Component)]
 struct Rotor(f32);
 #[derive(Component)]
 struct Piece(Id, Key);
@@ -53,6 +55,7 @@ struct Palette {
     surfaces: HashMap<Material, Handle<StandardMaterial>>,
     meshes: HashMap<Key, Handle<Mesh>>,
     lights: Handle<StandardMaterial>,
+    sky: Handle<StandardMaterial>,
     map: Option<Map>,
     preview: [Handle<StandardMaterial>; 2],
 }
@@ -69,7 +72,7 @@ pub fn install(app: &mut App) {
             Update,
             (landscape, objects, ghosts, camera, wind, overlay)
                 .chain()
-                .after(crate::simulate),
+                .after(crate::capture_run),
         );
 }
 
@@ -111,17 +114,13 @@ fn setup(
         ..default()
     });
     commands.spawn((
-        Mesh3d(meshes.add(geometry::sky_mesh())),
-        MeshMaterial3d(sky),
-        NotShadowCaster,
-        Sky,
-    ));
-    commands.spawn((
+        Coastal,
         Mesh3d(meshes.add(geometry::coast())),
         MeshMaterial3d(surfaces[&Material::Concrete].clone()),
         NotShadowCaster,
     ));
     commands.spawn((
+        Coastal,
         Mesh3d(meshes.add(Cuboid::new(490., 0.3, 490.))),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color: tint([16, 133, 154]),
@@ -143,6 +142,7 @@ fn setup(
         );
     }
     commands.spawn((
+        Coastal,
         Mesh3d(meshes.add(ripples.finish())),
         MeshMaterial3d(lights.clone()),
         NotShadowCaster,
@@ -156,6 +156,7 @@ fn setup(
         tower.cyl(p + Vec3::Y * 2., 1., 4., AMBER);
         tower.cube(p + Vec3::Y * h, vec3(1.25, 1.2, 2.45), PALE);
         commands.spawn((
+            Coastal,
             Mesh3d(meshes.add(tower.finish())),
             MeshMaterial3d(surfaces[&Material::Concrete].clone()),
             NotShadowCaster,
@@ -174,6 +175,7 @@ fn setup(
             STEEL,
         );
         commands.spawn((
+            Coastal,
             Mesh3d(meshes.add(blades.finish())),
             MeshMaterial3d(surfaces[&Material::Polymer].clone()),
             Transform::from_translation(p + Vec3::Y * h + Vec3::Z * 1.52),
@@ -208,19 +210,12 @@ fn setup(
             far: 900.,
             ..default()
         }),
-        DistanceFog {
-            color: tint([187, 221, 232]),
-            falloff: FogFalloff::Linear {
-                start: 28.,
-                end: 161.,
-            },
-            ..default()
-        },
         Msaa::Sample4,
     ));
     commands.insert_resource(Palette {
         surfaces,
         lights,
+        sky,
         meshes: HashMap::new(),
         map: None,
         preview: [
@@ -241,18 +236,53 @@ fn setup(
 fn landscape(
     mut commands: Commands,
     game: Res<Game>,
-    cur: Query<Entity, With<Landscape>>,
     mut palette: ResMut<Palette>,
+    cur: Query<Entity, With<Landscape>>,
+    camera: Single<Entity, With<MainCamera>>,
+    mut coast: Query<&mut Visibility, With<Coastal>>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
-    if palette.map == Some(game.sim.scene.map) {
+    let map = game.sim.scene.map;
+    if palette.map == Some(map) {
         return;
     }
-    palette.map = Some(game.sim.scene.map);
+    let space = matches!(map, Map::Station | Map::Moon);
+    for mut visibility in &mut coast {
+        *visibility = if space {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        };
+    }
+    let sky = if space {
+        commands.entity(*camera).remove::<DistanceFog>();
+        geometry::space_sky(map == Map::Station)
+    } else {
+        commands.entity(*camera).insert(DistanceFog {
+            color: tint([187, 221, 232]),
+            falloff: FogFalloff::Linear {
+                start: 28.,
+                end: 161.,
+            },
+            ..default()
+        });
+        geometry::sky_mesh()
+    };
+    commands.spawn((
+        Landscape,
+        Sky,
+        Mesh3d(meshes.add(sky)),
+        MeshMaterial3d(palette.sky.clone()),
+        NotShadowCaster,
+    ));
+    palette.map = Some(map);
     for e in &cur {
         commands.entity(e).despawn();
     }
     let mut solid = Batch::default();
+    if map == Map::Moon {
+        geometry::lunar_terrain(&mut solid);
+    }
     let mut lamps = Batch::default();
     for b in &game.sim.site.fixtures {
         solid.part(b.kind.spec().shape, b.pose, b.size, b.color);
@@ -493,4 +523,38 @@ fn overlay(game: Res<Game>, mut gizmos: Gizmos) {
 
 pub fn bounds(g: &mut Gizmos, p: Pose, size: Vec3, color: Color) {
     g.cuboid(transform(p).with_scale(size + 0.035), color);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changing_maps_replaces_the_sky_and_restores_the_coast() {
+        let mut app = App::new();
+        app.init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .insert_resource(Game::new(Map::Pier))
+            .add_systems(Startup, setup)
+            .add_systems(Update, landscape);
+
+        for map in [Map::Pier, Map::Station, Map::Moon, Map::Works] {
+            app.world_mut().resource_mut::<Game>().map(map);
+            app.update();
+            let world = app.world_mut();
+            let terrestrial = matches!(map, Map::Pier | Map::Works);
+            let fog = world
+                .query_filtered::<Option<&DistanceFog>, With<MainCamera>>()
+                .single(world);
+            assert_eq!(fog.is_some(), terrestrial, "{map:?}");
+            let mut coast = world.query_filtered::<&Visibility, With<Coastal>>();
+            assert!(coast.iter(world).count() > 0);
+            assert!(
+                coast
+                    .iter(world)
+                    .all(|v| (*v != Visibility::Hidden) == terrestrial)
+            );
+            assert_eq!(world.query::<&Sky>().iter(world).count(), 1);
+        }
+    }
 }

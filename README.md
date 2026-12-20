@@ -1,6 +1,6 @@
 # Dársena 09
 
-Taller de física en primera persona para Linux. Manipula la carga del muelle, arma mecanismos y ponlos a prueba en tres mapas. El catálogo es libre y los encargos son opcionales.
+Taller de física en primera persona para Linux. Manipula la carga del muelle, arma mecanismos y ponlos a prueba en cinco mapas. El catálogo es libre y los encargos son opcionales.
 
 ## Compilar y jugar
 
@@ -63,8 +63,12 @@ En **Ajustes** puedes reasignar acciones, invertir los botones de las herramient
 - **F1 · Muelle libre**. Practica con cajas, rampas y mecanismos.
 - **F2 · Nave de montaje**. Prueba la grúa, el portón y la estructura desmontable.
 - **F3 · Patio de pruebas**. Deja una esfera en la diana ámbar, apoya al menos 55 kg en el pedestal turquesa y rompe los tres cristales rojos por impacto. Puedes usar piezas del catálogo. Para los dos primeros encargos, suelta la carga sin fijarla y deja que repose 0,8 segundos. Las barras muestran el avance.
+- **F10 · Estación espacial** (`--estacion`). Empiezas en vuelo con gravedad cero. Sube con Espacio y baja con Ctrl. Lanza la carga flotante a través de las esclusas.
+- **F12 · Colonia lunar** (`--luna`). La gravedad es de 1,62 m/s². Prueba un salto con Espacio o activa el vehículo con E para recorrer la rampa.
 
-Para transportar las tres cajas juntas, marca cada una con G, cambia a Precisión y sujeta la central. Cada caja pesa 21 kg. Puedes volar con V antes de agarrarlas para superar el borde del pedestal. Pulsar la tecla del mapa actual lo reinicia. Ctrl+Z permite recuperar la escena anterior.
+También puedes elegir el mapa desde **Esc → Mundo**. Al reiniciarlo se recupera su gravedad inicial.
+
+En el patio, para transportar las tres cajas juntas, marca cada una con G, cambia a Precisión y sujeta la central. Cada caja pesa 21 kg. Puedes volar con V antes de agarrarlas para superar el borde del pedestal. Pulsar la tecla del mapa actual lo reinicia. Ctrl+Z permite recuperar la escena anterior.
 
 ## Archivos locales
 
@@ -80,6 +84,6 @@ cargo test --locked
 ./target/release/simulacion --rendimiento
 ```
 
-El primer ensayo de rendimiento funciona sin ventana. El segundo requiere una sesión gráfica. Para inspeccionar el patio usa `--retos --captura`, que escribe `capturas/retos.png`. La opción `--galeria` genera las 13 vistas. Las capturas sustituyen los PNG del mismo nombre.
+El primer ensayo de rendimiento funciona sin ventana. El segundo requiere una sesión gráfica. Para inspeccionar el patio usa `--retos --captura`, que escribe `capturas/retos.png`. La opción `--galeria` genera las 15 vistas. Las capturas sustituyen los PNG del mismo nombre.
 
 Consulta la [arquitectura y las pruebas](ARQUITECTURA.md) y el [registro de desarrollo y mediciones](PROGRESS.md).

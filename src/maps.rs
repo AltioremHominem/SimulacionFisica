@@ -1,11 +1,14 @@
+mod space;
+
 use crate::{
     AMBER, BLUE, INK, Id, LIME, PALE, RED, Rgb, STEEL, TEAL,
     construction::{Assembly, LinkKind, Tuning},
     kits::{Kit, place_kit},
     materials::Material,
     model::{Body, Kind, Pose, Shape},
-    player::Player,
+    player::{Mode, Player},
 };
+use bevy::input::keyboard::KeyCode;
 use bevy::math::{Quat, Vec3, vec3};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,16 +20,44 @@ pub enum Map {
     Pier,
     Works,
     Trials,
+    Station,
+    Moon,
 }
 
 impl Map {
-    pub const ALL: [Map; 3] = [Self::Pier, Self::Works, Self::Trials];
+    pub const ALL: [Map; 5] = [
+        Self::Pier,
+        Self::Works,
+        Self::Trials,
+        Self::Station,
+        Self::Moon,
+    ];
+
+    pub fn shortcut(self) -> KeyCode {
+        match self {
+            Self::Pier => KeyCode::F1,
+            Self::Works => KeyCode::F2,
+            Self::Trials => KeyCode::F3,
+            Self::Station => KeyCode::F10,
+            Self::Moon => KeyCode::F12,
+        }
+    }
+
+    pub fn gravity(self) -> f32 {
+        match self {
+            Self::Station => 0.,
+            Self::Moon => 1.62,
+            _ => 9.81,
+        }
+    }
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Pier => "Muelle libre",
             Self::Works => "Nave de montaje",
             Self::Trials => "Patio de pruebas",
+            Self::Station => "Estación espacial",
+            Self::Moon => "Colonia lunar",
         }
     }
 
@@ -35,12 +66,19 @@ impl Map {
             Self::Pier => "Puerto abierto, rampas y piezas sueltas",
             Self::Works => "Estructura desmontable, grúa y carro",
             Self::Trials => "Tres encargos de física opcionales",
+            Self::Station => "Vuelo y carga flotante · 0 m/s²",
+            Self::Moon => "Rover y saltos largos · 1,62 m/s²",
         }
     }
 
     pub fn spawn(self) -> Player {
         let mut p = Player::new(vec3(0., 0.04, if self == Self::Trials { 12. } else { 10. }));
         p.pitch = if self == Self::Pier { -0.155 } else { -0.1 };
+        if self == Self::Station {
+            p.mode = Mode::Fly;
+            p.feet.y = 3.;
+            p.pitch = 0.;
+        }
         p
     }
 }
@@ -361,8 +399,12 @@ impl Site {
 
     pub fn new(map: Map) -> Self {
         let mut s = Self::default();
-        s.deck();
+        if matches!(map, Map::Pier | Map::Works | Map::Trials) {
+            s.deck();
+        }
         match map {
+            Map::Station => s.station(),
+            Map::Moon => s.moon(),
             Map::Pier => {
                 s.gantry(vec3(0., 0., -9.), 17., 8.5);
                 s.stairs(vec3(-13., 0., 9.));
@@ -476,6 +518,8 @@ pub fn populate(map: Map) -> (Assembly, Trials) {
     let mut tasks = Trials::default();
     let at = |k, x, y, z| Body::new(k, vec3(x, y, z));
     match map {
+        Map::Station => space::station_cargo(&mut a),
+        Map::Moon => space::moon_cargo(&mut a),
         Map::Pier => {
             a.add(at(Kind::Crate, 0., 0.54, 4.85).rotated(Quat::from_rotation_y(0.24)));
             a.add(at(Kind::Ball, -1.65, 0.41, 5.38));

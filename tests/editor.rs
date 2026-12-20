@@ -29,6 +29,9 @@ fn round_trip_scenes_and_kits() {
         let scene = sim.scene;
         let bytes = encode(&scene).unwrap();
         let restored: Scene = decode(&bytes).unwrap();
+        assert_eq!(restored.map, map);
+        assert_eq!(restored.gravity, scene.gravity);
+        assert_eq!(restored.player.mode, scene.player.mode);
         assert_eq!(restored.parts.bodies.len(), scene.parts.bodies.len());
         assert_eq!(restored.parts.links.len(), scene.parts.links.len());
         for (i, body) in &scene.parts.bodies {
@@ -198,4 +201,21 @@ fn search_and_preferences() {
     assert_eq!(s.recent.len(), 12);
     assert_eq!(decode::<Settings>(&encode(&s).unwrap()).unwrap(), s);
     assert_eq!(Vec3::Y, Axis::Y.direction(Vec3::X));
+}
+
+#[test]
+fn map_reset_and_history_preserve_gravity_choices() {
+    let mut sim = Simulation::new(Scene::new(Map::Station));
+    let mut editor = Editor::default();
+    sim.scene.gravity = 3.;
+    editor.reset(&mut sim, Map::Moon);
+    assert_eq!(sim.scene.gravity, 1.62);
+    editor.undo(&mut sim).unwrap();
+    assert_eq!(sim.scene.map, Map::Station);
+    assert_eq!(sim.scene.gravity, 3.);
+    editor.redo(&mut sim).unwrap();
+    assert_eq!(sim.scene.map, Map::Moon);
+    assert_eq!(sim.scene.gravity, 1.62);
+    editor.reset(&mut sim, Map::Pier);
+    assert_eq!(sim.scene.gravity, 9.81);
 }

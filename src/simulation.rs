@@ -37,7 +37,7 @@ impl Scene {
             player: map.spawn(),
             parts,
             trials,
-            gravity: 9.81,
+            gravity: map.gravity(),
             rate: 1.,
             limit: 600,
             elapsed: 0.,
@@ -158,8 +158,9 @@ impl Simulation {
         self.scene
             .player
             .step(input, &mut self.physics, self.scene.gravity, air_control);
+        let feet = self.scene.player.feet;
         if self.scene.player.mode.collides()
-            && (self.scene.player.feet.y < -5. || self.scene.player.feet.length() > 400.)
+            && ((self.scene.map != Map::Station && feet.y < -5.) || feet.length() > 400.)
         {
             self.scene.player = self.scene.map.spawn();
             self.previous_eye = self.scene.player.eye();
@@ -352,7 +353,8 @@ impl Simulation {
         let a = &mut self.scene.parts;
         let mut lost = BTreeSet::new();
         for (&id, b) in &a.bodies {
-            if !lost.contains(&id) && (b.pose.pos.y < -16. || b.pose.pos.length() > 420.) {
+            let below = self.scene.map != Map::Station && b.pose.pos.y < -16.;
+            if !lost.contains(&id) && (below || b.pose.pos.length() > 420.) {
                 lost.extend(a.connected(id));
             }
         }
@@ -367,7 +369,11 @@ impl Simulation {
             let to = Vec3::new(
                 -6. + ((id % 5) as f32) * 3.,
                 3. + (high.y - low.y) * 0.5,
-                18.,
+                if self.scene.map == Map::Station {
+                    14.
+                } else {
+                    18.
+                },
             );
             for key in ids {
                 lost.remove(&key);

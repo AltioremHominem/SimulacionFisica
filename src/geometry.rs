@@ -535,3 +535,105 @@ pub fn coast() -> Mesh {
     }
     m.finish()
 }
+
+/// Fondo centrado en la cámara. Las estrellas y la Tierra no tienen paralaje.
+pub fn space_sky(orbit: bool) -> Mesh {
+    let mut sky = Batch::default();
+    sky.add(
+        Sphere::new(640.).mesh().uv(32, 16),
+        Pose::at(Vec3::ZERO),
+        [4, 7, 18],
+    );
+    for i in 0..3200 {
+        let t = i as f32 * 2.39996;
+        let y = (i as f32 + 0.5) / 1600. - 1.;
+        let r = (1. - y * y).sqrt();
+        let dir = vec3(r * t.cos(), y, r * t.sin());
+        let size = 0.55 + 1.15 * (t * 17.).cos().powi(12);
+        let color = [[154, 185, 227], [255, 247, 214], [215, 234, 255]][i % 3];
+        sky.add(
+            Rectangle::new(size, size).into(),
+            Pose {
+                pos: dir * 580.,
+                rot: Quat::from_rotation_arc(Vec3::Z, dir),
+            },
+            color,
+        );
+    }
+
+    let mut earth = Sphere::new(1.).mesh().uv(192, 96);
+    let vertices = earth
+        .attribute(Mesh::ATTRIBUTE_POSITION)
+        .unwrap()
+        .as_float3()
+        .unwrap();
+    let colors = vertices
+        .iter()
+        .map(|v| {
+            let n = Vec3::from_array(*v);
+            let field = |f: f32| {
+                (f * n.x + (f * n.y * 0.8).sin()).sin()
+                    + (f * n.z + (f * n.x).cos()).cos()
+                    + (f * n.y).sin()
+            };
+            let land = field(8.) + field(19.) * 0.4 + field(46.) * 0.2;
+            let clouds = field(25.) + field(51.) * 0.55;
+            let surface = if land > 1. {
+                tint([97, 146, 126])
+            } else {
+                tint([22, 99, 190])
+            };
+            let cover = ((clouds - 0.8) * 0.6)
+                .max((n.y.abs() - 0.76) * 6.)
+                .clamp(0., 1.);
+            let light = (n.dot(vec3(-0.65, 0.55, 0.51)) * 1.8 + 0.12).clamp(0.025, 1.);
+            let mut c = surface.to_linear().mix(&LinearRgba::WHITE, cover);
+            c = c.mix(&tint([109, 205, 255]).to_linear(), (1. - n.z.abs()).powi(3));
+            [c.red * light, c.green * light, c.blue * light, 1.]
+        })
+        .collect::<Vec<_>>();
+    earth.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
+    earth.remove_attribute(Mesh::ATTRIBUTE_UV_0);
+    earth.duplicate_vertices();
+    let (pos, radius) = if orbit {
+        (vec3(65., 65., -405.), 99.)
+    } else {
+        (vec3(0., 122., -410.), 37.)
+    };
+    earth.transform_by(Transform::from_translation(pos).with_scale(Vec3::splat(radius)));
+    let mut mesh = sky.finish();
+    mesh.merge(&earth);
+    mesh
+}
+
+pub fn lunar_terrain(m: &mut Batch) {
+    // Grava pequeña y dispersa sobre el regolito, sin interferir con las ruedas.
+    for i in 0..1600 {
+        let t = i as f32 * 2.39996;
+        let radius = 2. + 44. * (t * 3.7).sin().abs();
+        let p = vec3(radius * t.cos(), 0., radius * t.sin());
+        let d = (0.04 + 0.18 * (t * 2.8).sin().powi(2)) * if p.x.abs() < 6. { 0.45 } else { 1. };
+        m.piece(
+            p,
+            Quat::from_rotation_y(t * 5.),
+            vec3(d, d * 0.42, d * 1.6),
+            shade([118, 121, 132], 0.9 + 0.26 * (t * 13.).cos()),
+        );
+    }
+
+    for i in 0..64 {
+        let t = TAU * i as f32 / 64.;
+        let radius = 98. + 6. * (t * 13.).sin();
+        let height = 16. + 7. * (t * 7.).cos() + 4. * (t * 23.).sin();
+        let p = vec3(radius * t.cos(), -5., radius * t.sin());
+        let mut peak = Sphere::new(1.).mesh().ico(1).unwrap();
+        peak.duplicate_vertices();
+        peak.transform_by(Transform::from_scale(vec3(35., height, 35.)));
+        peak.compute_flat_normals();
+        m.add(
+            peak,
+            Pose::at(p),
+            shade([117, 115, 121], 0.93 + 0.1 * (t * 13.).cos()),
+        );
+    }
+}

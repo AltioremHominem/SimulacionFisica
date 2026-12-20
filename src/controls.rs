@@ -142,8 +142,8 @@ pub fn control(
         };
     }
 
-    for (key, map) in [(F1, Map::Pier), (F2, Map::Works), (F3, Map::Trials)] {
-        if just(key) {
+    for map in Map::ALL {
+        if just(map.shortcut()) {
             g.map(map);
             return;
         }

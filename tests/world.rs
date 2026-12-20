@@ -5,7 +5,7 @@ use simulacion::{
     maps::Map,
     model::{Body, Kind, Pose},
     physics::v,
-    player::MoveInput,
+    player::{Mode, MoveInput},
     simulation::{Scene, Simulation},
 };
 
@@ -31,7 +31,12 @@ fn initial_maps_are_stable() {
         run(&mut s, 360);
         let after = (s.scene.parts.bodies.len(), s.scene.parts.links.len());
         assert_eq!(before, after, "{map:?} {:?}", s.events);
-        assert!(s.scene.player.grounded);
+        if map == Map::Station {
+            assert_eq!(s.scene.player.mode, Mode::Fly);
+            assert_eq!(s.scene.player.feet, map.spawn().feet);
+        } else {
+            assert!(s.scene.player.grounded, "{map:?}");
+        }
         assert!(
             s.scene
                 .parts
@@ -192,4 +197,87 @@ fn unloaded_frame_has_margin() {
     }
     println!("Pico del pórtico en reposo = {peak:.2} a los {step} pasos");
     assert!(peak < 2100.);
+}
+
+#[test]
+fn space_maps_apply_gravity_to_free_bodies() {
+    for (map, gravity) in [(Map::Station, 0.), (Map::Moon, 1.62)] {
+        let mut scene = Scene::new(map);
+        assert_eq!(scene.gravity, gravity);
+        let id = scene.parts.add(Body::new(Kind::Ball, vec3(0., 8., 8.)));
+        let mut s = Simulation::new(scene);
+        run(&mut s, simulacion::HZ as usize);
+        let ball = &s.scene.parts.bodies[&id];
+        assert!((ball.vel.y + gravity).abs() < 0.002, "{map:?}");
+        assert!(
+            (ball.pose.pos.y - (8. - gravity * 0.5)).abs() < 0.01,
+            "{map:?}"
+        );
+    }
+}
+
+#[test]
+fn station_flight_and_lunar_jump() {
+    let mut s = Simulation::new(Scene::new(Map::Station));
+    let up = MoveInput {
+        up: true,
+        ..Default::default()
+    };
+    for _ in 0..60 {
+        s.step(up, 3., 0.);
+    }
+    assert!(s.scene.player.feet.y > 5.);
+    let mut s = Simulation::new(Scene::new(Map::Moon));
+    assert_eq!(s.scene.player.mode, Mode::Walk);
+    run(&mut s, 60);
+    s.step(
+        MoveInput {
+            jump: true,
+            ..Default::default()
+        },
+        3.,
+        0.,
+    );
+    run(&mut s, 400);
+    assert!((9.1..9.5).contains(&s.scene.player.feet.y));
+    run(&mut s, 450);
+    assert!(s.scene.player.grounded);
+}
+
+#[test]
+fn station_allows_flight_under_the_deck_and_recovers_distant_cargo() {
+    let mut scene = Scene::new(Map::Station);
+    scene.player.teleport(vec3(0., -8., 0.));
+    let below = scene.parts.add(Body::new(Kind::Ball, vec3(0., -20., 0.)));
+    let lost = scene.parts.add(Body::new(Kind::Crate, vec3(430., 0., 0.)));
+    let mut s = Simulation::new(scene);
+    run(&mut s, 5);
+    assert_eq!(s.scene.player.feet.y, -8.);
+    assert_eq!(s.scene.parts.bodies[&below].pose.pos.y, -20.);
+    let recovered = &s.scene.parts.bodies[&lost];
+    assert!(recovered.pose.pos.length() < 20.);
+    assert!(recovered.vel.length() < 0.01);
+}
+
+#[test]
+fn lunar_rover_drives_up_the_ramp() {
+    let mut s = Simulation::new(Scene::new(Map::Moon));
+    let (&chassis, _) = s
+        .scene
+        .parts
+        .bodies
+        .iter()
+        .find(|(_, b)| b.kind == Kind::Plate)
+        .unwrap();
+    run(&mut s, 120);
+    assert_eq!(s.activate(chassis), Some(true));
+    let mut peak = 0.0f32;
+    for _ in 0..960 {
+        s.step_bodies(0.);
+        let p = s.scene.parts.bodies[&chassis].pose.pos;
+        if (-7.0..-2.0).contains(&p.z) {
+            peak = peak.max(p.y);
+        }
+    }
+    assert!(peak > 1.45, "Altura máxima del vehículo: {peak}");
 }

@@ -48,6 +48,7 @@ fn main() {
             "Dársena 09 · Taller de física
 Uso: simulacion [opciones]
   --taller | --retos     Iniciar en la nave o en el patio (por defecto, muelle)
+  --estacion | --luna    Iniciar en la estación espacial o la colonia lunar
   --menu | --inspector | --ensamble | --mundo
                          Abrir una pestaña al iniciar
   --silencio             Desactivar el audio
@@ -72,6 +73,10 @@ En el juego, pulsa H para consultar la guía y Tab para abrir el catálogo."
         Map::Works
     } else if has("--retos") {
         Map::Trials
+    } else if has("--estacion") {
+        Map::Station
+    } else if has("--luna") {
+        Map::Moon
     } else {
         Map::Pier
     };
@@ -163,7 +168,7 @@ fn capture_run(
         return;
     }
     run.frame += 1;
-    const LAST_VIEW: usize = 12;
+    const LAST_VIEW: usize = 14;
     if run.frame == if run.index == 0 { 50 } else { 12 } {
         let name = match run.index {
             2 => "conjuntos",
@@ -182,6 +187,8 @@ fn capture_run(
                 Map::Pier => "puerto",
                 Map::Works => "taller",
                 Map::Trials => "retos",
+                Map::Station => "estacion",
+                Map::Moon => "luna",
             },
         };
         let _ = std::fs::create_dir_all("capturas");
@@ -220,6 +227,8 @@ fn capture_run(
                 game.map(Map::Pier);
                 game.hand(false, true);
             }
+            13 => game.map(Map::Station),
+            14 => game.map(Map::Moon),
             _ => {}
         }
         game.message_time = 0.;

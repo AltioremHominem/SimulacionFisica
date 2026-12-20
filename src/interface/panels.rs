@@ -518,11 +518,11 @@ fn world(ui: &mut Ui, g: &mut Game) {
     ui.columns(2, |cols| {
         let ui = &mut cols[0];
         title(ui, "Mapa y movimiento");
-        for (i, map) in Map::ALL.into_iter().enumerate() {
+        for map in Map::ALL {
             ui.horizontal_wrapped(|ui| {
                 if chip(
                     ui,
-                    format!("F{}   {}", i + 1, map.name()),
+                    format!("{:?}   {}", map.shortcut(), map.name()),
                     g.sim.scene.map == map,
                 ) {
                     g.map(map);
@@ -584,7 +584,7 @@ fn world(ui: &mut Ui, g: &mut Game) {
         ui.horizontal_wrapped(|ui| {
             for (val, name) in [
                 (0., "Cero"),
-                (1.62, "Luna"),
+                (Map::Moon.gravity(), "Luna"),
                 (9.81, "Tierra"),
                 (19.62, "Doble"),
             ] {
@@ -825,6 +825,7 @@ fn help(ui: &mut Ui, g: &mut Game) {
         title(ui, "Atajos útiles");
         for (keys, text) in [
             ("F1 / F2 / F3", "Muelle, nave y patio"),
+            ("F10 / F12", "Estación espacial y colonia lunar"),
             ("Esc / Tab", "Mundo y catálogo"),
             ("Alt+A", "Seleccionar lo conectado"),
             ("Alt+D", "Duplicar y colocar"),
