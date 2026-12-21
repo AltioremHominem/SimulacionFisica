@@ -2,11 +2,10 @@ use crate::{
     Id,
     construction::Assembly,
     model::{Body, Kind},
-    physics::{Impact, Physics, g, v},
+    physics::{Impact, Physics},
     player::Player,
 };
 use bevy::math::Vec3;
-use rapier3d::prelude::QueryFilter;
 use std::collections::BTreeMap;
 
 const BLAST_RADIUS: f32 = 6.;
@@ -21,9 +20,9 @@ fn exposure(physics: &Physics, source: Id, target: Option<Id>, origin: Vec3, del
     if distance >= BLAST_RADIUS {
         return 0.;
     }
-    let other = |_, c: &rapier3d::prelude::Collider| c.user_data as Id != source;
-    let filter = QueryFilter::only_fixed().predicate(&other);
-    if let Some(hit) = physics.ray(origin, delta, distance, filter)
+    if let Some(hit) = physics
+        .world
+        .ray(origin, delta, distance, true, |id| id != source)
         && Some(hit.id) != target
     {
         return 0.;
@@ -70,11 +69,12 @@ pub(crate) fn blast(
         }
 
         if !body.frozen {
-            let rb = physics.get_mut(id);
             let dv = direction * (impulse / body.mass).min(26.);
             let next = (body.vel + dv).clamp_length_max(75.);
-            rb.apply_impulse(v((next - body.vel) * body.mass), true);
-            body.vel = g(*rb.linvel());
+            physics
+                .world
+                .apply_impulse(id, (next - body.vel) * body.mass);
+            body.vel = physics.world.velocity(id);
         }
     }
 

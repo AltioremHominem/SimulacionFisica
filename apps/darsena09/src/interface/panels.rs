@@ -585,7 +585,10 @@ fn world(ui: &mut Ui, g: &mut Game) {
             for (val, name) in [
                 (0., "Cero"),
                 (Map::Moon.gravity(), "Luna"),
-                (9.81, "Tierra"),
+                (
+                    -engine_physics::SimulationConfig::DEFAULT.gravity.y,
+                    "Tierra",
+                ),
                 (19.62, "Doble"),
             ] {
                 if chip(ui, name, g.sim.scene.gravity == val) {

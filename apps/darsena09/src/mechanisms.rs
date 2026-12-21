@@ -2,7 +2,7 @@ use crate::{
     DT, Id,
     construction::{Assembly, LinkKind},
     model::Kind,
-    physics::{Physics, v},
+    physics::Physics,
 };
 use bevy::math::Vec3;
 use std::collections::BTreeMap;
@@ -142,8 +142,7 @@ pub fn forces(a: &Assembly, p: &mut Physics, external: &mut BTreeMap<Id, Vec3>) 
         {
             let axis = b.pose.rot * Vec3::Y;
             let torque = (b.power - b.spin.dot(axis)).clamp(-16., 16.) * 12.;
-            p.get_mut(id)
-                .apply_torque_impulse(v(axis * torque * DT), true);
+            p.world.apply_torque_impulse(id, axis * torque * DT);
         }
         if b.kind == Kind::Wing {
             let normal = b.pose.rot * Vec3::Y;
@@ -171,8 +170,8 @@ pub fn forces(a: &Assembly, p: &mut Physics, external: &mut BTreeMap<Id, Vec3>) 
     }
     for (&id, &f) in external.iter() {
         if f.length_squared() > 0.0001 {
-            p.get_mut(id)
-                .apply_impulse(v(f.clamp_length_max(180. * a.bodies[&id].mass) * DT), true);
+            p.world
+                .apply_impulse(id, f.clamp_length_max(180. * a.bodies[&id].mass) * DT);
         }
     }
 }

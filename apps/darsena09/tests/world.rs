@@ -4,7 +4,6 @@ use simulacion::{
     kits::Kit,
     maps::Map,
     model::{Body, Kind, Pose},
-    physics::v,
     player::{Mode, MoveInput},
     simulation::{Scene, Simulation},
 };
@@ -125,12 +124,10 @@ fn weld_breaks_under_load() {
     l.local_a.pos = Vec3::NEG_Y * 2.8;
     s.rebuild();
     run(&mut s, 15);
-    assert_eq!(s.physics.joints.len(), 1);
-    s.physics
-        .get_mut(2)
-        .apply_impulse(v(vec3(40., 0., 0.)), true);
+    assert_eq!(s.physics.world.joint_count(), 1);
+    s.physics.world.apply_impulse(2, vec3(40., 0., 0.));
     run(&mut s, 1);
-    assert_eq!(s.physics.joints.len(), 0);
+    assert_eq!(s.physics.world.joint_count(), 0);
 }
 
 #[test]
@@ -142,7 +139,7 @@ fn sensor_drives_gate() {
     run(&mut s, 240);
     assert!(s.scene.parts.bodies[&2].pose.pos.y > 3.3);
     s.remove(s.scene.parts.last);
-    s.physics.refresh();
+    s.physics.world.refresh();
     run(&mut s, 240);
     assert!(s.scene.parts.bodies[&2].pose.pos.y < 1.4);
 }
@@ -166,13 +163,13 @@ fn connected_copy_and_delete() {
     let mut copy = a.subset(&a.connected(plate));
     copy.transform(Pose::at(Vec3::X * 5.));
     let ids = s.add_assembly(&copy);
-    assert_eq!(s.physics.joints.len(), 2);
+    assert_eq!(s.physics.world.joint_count(), 2);
     assert!(!s.scene.parts.connected(ids[0]).contains(&plate));
     for id in ids {
         s.remove(id);
     }
-    assert_eq!(s.physics.joints.len(), 1);
-    assert_eq!(s.physics.bodies.len(), 2);
+    assert_eq!(s.physics.world.joint_count(), 1);
+    assert_eq!(s.physics.world.body_count(), 2);
 }
 
 #[test]

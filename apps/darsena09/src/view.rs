@@ -509,7 +509,7 @@ fn overlay(game: Res<Game>, mut gizmos: Gizmos) {
     }
     if game.diagnostics {
         for (&id, b) in &a.bodies {
-            let center = simulacion::physics::g(game.sim.physics.get(id).center_of_mass().coords);
+            let center = game.sim.physics.world.center_of_mass(id);
             gizmos.sphere(Isometry3d::from_translation(center), 0.045, tint(RED));
             gizmos.arrow(center, center + b.vel * 0.24, tint(TEAL));
             let force = game.sim.external.get(&id).copied().unwrap_or_default()

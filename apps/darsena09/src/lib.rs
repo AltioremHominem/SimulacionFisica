@@ -15,10 +15,9 @@ pub mod settings;
 pub mod simulation;
 pub mod tools;
 
-pub const HZ: f32 = 120.0;
-pub const DT: f32 = 1.0 / HZ;
-
-pub type Id = u64;
+pub use engine_physics::{Id, SimulationConfig};
+pub const DT: f32 = SimulationConfig::DEFAULT.dt;
+pub const HZ: f32 = SimulationConfig::DEFAULT_HZ;
 pub type Rgb = [u8; 3];
 
 pub const AMBER: Rgb = [255, 165, 47];

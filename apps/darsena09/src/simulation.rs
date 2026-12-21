@@ -11,7 +11,6 @@ use crate::{
     tools::Grip,
 };
 use bevy::math::Vec3;
-use rapier3d::prelude::QueryFilter;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -77,10 +76,16 @@ pub struct Simulation {
     pub recoveries: usize,
 }
 
+fn scene_physics(scene: &Scene, site: &Site) -> Physics {
+    let mut physics = Physics::new(&scene.parts, site.fixtures.iter());
+    physics.world.set_gravity(Vec3::NEG_Y * scene.gravity);
+    physics
+}
+
 impl Simulation {
     pub fn new(scene: Scene) -> Self {
         let site = Site::new(scene.map);
-        let physics = Physics::new(&scene.parts, site.fixtures.iter());
+        let physics = scene_physics(&scene, &site);
         let previous_eye = scene.player.eye();
         Self {
             scene,
@@ -97,18 +102,19 @@ impl Simulation {
     }
 
     pub fn rebuild(&mut self) {
-        self.physics = Physics::new(&self.scene.parts, self.site.fixtures.iter());
+        self.physics = scene_physics(&self.scene, &self.site);
         self.previous.clear();
         self.external.clear();
         self.grip = None;
     }
 
     pub fn hit(&self) -> Option<Hit> {
-        self.physics.ray(
+        self.physics.world.ray(
             self.scene.player.eye(),
             self.scene.player.dir(),
             60.,
-            QueryFilter::default(),
+            false,
+            |_| true,
         )
     }
 
@@ -121,7 +127,7 @@ impl Simulation {
             b.frozen = frozen;
             b.vel = Vec3::ZERO;
             b.spin = Vec3::ZERO;
-            self.physics.freeze(id, frozen);
+            self.physics.world.freeze(id, frozen);
             if self.grip.as_ref().is_some_and(|grip| grip.primary == id) {
                 self.grip = None;
             }
@@ -130,7 +136,7 @@ impl Simulation {
 
     pub fn remove(&mut self, id: Id) {
         self.scene.parts.remove(id);
-        self.physics.remove(id);
+        self.physics.world.remove(id);
         self.previous.remove(&id);
         self.external.remove(&id);
         if self.grip.as_ref().is_some_and(|grip| grip.primary == id) {
@@ -149,7 +155,7 @@ impl Simulation {
         for (&id, l) in self.scene.parts.links.range(last + 1..) {
             self.physics.connect(id, l);
         }
-        self.physics.refresh();
+        self.physics.world.refresh();
         ids
     }
 
@@ -211,10 +217,12 @@ impl Simulation {
                 .as_ref()
                 .map(|g| g.members.iter().map(|(id, _)| *id).collect::<Vec<_>>())
                 .unwrap_or_default();
-            self.cargo_mass =
-                self.scene
-                    .trials
-                    .update(&self.scene.parts, &held, self.physics.supports(), DT);
+            self.cargo_mass = self.scene.trials.update(
+                &self.scene.parts,
+                &held,
+                self.physics.world.supports(Vec3::Y, 0.5, 0.002),
+                DT,
+            );
             for (i, &done) in self.scene.trials.complete.iter().enumerate() {
                 if !before[i] && done {
                     self.events.push(Event::Completed(i));
@@ -226,7 +234,12 @@ impl Simulation {
     fn contacts(&mut self) {
         let mut fractured = BTreeMap::new();
         let mut drum_impulses = BTreeMap::new();
-        for hit in self.physics.impacts() {
+        for hit in self
+            .physics
+            .world
+            .impacts()
+            .filter(|hit| hit.impulse >= 0.1)
+        {
             let mut sound = None;
             for id in [hit.a, hit.b] {
                 if let Some(b) = self.scene.parts.bodies.get_mut(&id) {
@@ -291,7 +304,7 @@ impl Simulation {
                 self.physics.add(new_id, &self.scene.parts.bodies[&new_id]);
             }
         }
-        self.physics.refresh();
+        self.physics.world.refresh();
     }
 
     fn advance_fuses(&mut self, fractured: &mut BTreeMap<Id, Impact>) {
@@ -345,7 +358,7 @@ impl Simulation {
         for id in broken {
             let link = a.links.remove(&id).unwrap();
             self.events.push(Event::Snap(link.anchors(a).0));
-            self.physics.unlink(id);
+            self.physics.world.unlink(id);
         }
     }
 

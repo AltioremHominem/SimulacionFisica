@@ -47,7 +47,7 @@ impl Map {
         match self {
             Self::Station => 0.,
             Self::Moon => 1.62,
-            _ => 9.81,
+            _ => -crate::SimulationConfig::DEFAULT.gravity.y,
         }
     }
 

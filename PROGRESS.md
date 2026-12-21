@@ -1,4 +1,4 @@
-# Dársena 09 · Registro de desarrollo
+# Newton · Registro de desarrollo
 
 ## 16 de diciembre de 2026 · Primera versión jugable
 
@@ -55,3 +55,12 @@ Con 500 cuerpos el p95 superó el presupuesto de 16,67 ms por cuadro para 60 FPS
 
 - Perfilar los cuadros lentos con 500 cuerpos y comparar con una carga de mecanismos articulados.
 - Evaluar a mano la comodidad de la cámara, el control de cargas de distinta masa y el sonido en altavoces. La verificación de esta sesión cubrió pruebas automáticas, capturas y tiempos de ejecución.
+
+## 20 de diciembre de 2026 · Newton, fase 1
+
+- La revisión inicial pasó las 57 pruebas de Dársena 09. El workspace ahora contiene `crates/engine_physics` y `apps/darsena09`. Se mantienen el ejecutable y la biblioteca `simulacion`, el directorio de partidas y las versiones bloqueadas de las dependencias.
+- `SimulationConfig` reúne gravedad, paso temporal, iteraciones y subpasos CCD. El juego conserva 120 Hz. La prueba lunar permitió detectar que invertir el paso en `f32` y truncar daba 119 pasos. Ahora la frecuencia predeterminada define el intervalo.
+- Se generaron escenas JSON v1 de los cinco mapas con la revisión anterior (`b801098`). Todas se recodificaron sin cambios de bytes y avanzaron 120 pasos sin recuperaciones. La escena de la estación queda como prueba permanente en `apps/darsena09/tests/fixtures/`.
+- La caída libre sin ventana a 240 Hz desde 10 m dio 5,091576 m y −9,809951 m/s tras 1 s. La altura analítica es 5,095 m, con un error absoluto de 3,424 mm en esta ejecución. También se comprobó la conservación aproximada de energía y momento en un choque elástico, y se comparó la trayectoria lunar del juego con la del núcleo durante 120 pasos.
+- Rust 1.100.1 en Fedora 45. Pasaron las 63 pruebas en desarrollo y en release, el formato, Clippy estricto y rustdoc con advertencias como errores. Se comprobó la ejecución gráfica con Vulkan mediante capturas del patio y la colonia lunar. El ensayo sin ventana con 100, 250 y 500 cuerpos activos terminó con cero recuperaciones en los tres casos.
+- La fase 1 conserva el modelo de cuerpos rígidos en `f32`. Los perfiles de ejecución, la API estable, la exportación, los plugins y otros modelos físicos quedan pendientes.

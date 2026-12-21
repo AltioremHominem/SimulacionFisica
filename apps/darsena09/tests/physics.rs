@@ -3,7 +3,7 @@ use simulacion::{
     DT,
     construction::{Assembly, LinkKind, Tuning},
     model::{Body, Kind},
-    physics::{Physics, g, v},
+    physics::Physics,
     player::{Mode, MoveInput, Player},
     tools::{Grip, launch},
 };
@@ -45,10 +45,10 @@ fn impulse_divided_by_mass() {
     let mut a = Assembly::default();
     let id = a.add(Body::new(Kind::Block, Vec3::ZERO));
     let mut p = empty(&a);
-    p.get_mut(id).apply_impulse(v(Vec3::X * 36.), true);
-    assert!((g(*p.get(id).linvel()).x - 3.).abs() < 1e-4);
+    p.world.apply_impulse(id, Vec3::X * 36.);
+    assert!((p.world.velocity(id).x - 3.).abs() < 1e-4);
     launch(&mut p, id, Vec3::Z);
-    assert!(g(*p.get(id).linvel()).z > 10.);
+    assert!(p.world.velocity(id).z > 10.);
 }
 
 #[test]
@@ -120,7 +120,7 @@ fn rigid_and_radial_joints() {
         let load = a.add(Body::new(Kind::Ball, Vec3::Y));
         a.link(top, load, kind, Vec3::Y * 3., Vec3::X, Tuning::default());
         let mut p = empty(&a);
-        p.get_mut(load).apply_impulse(v(Vec3::X * 5.), true);
+        p.world.apply_impulse(load, Vec3::X * 5.);
         tick(&mut p, &mut a, 9.81, 240);
         let pos = a.bodies[&load].pose.pos;
         assert!(
@@ -131,15 +131,15 @@ fn rigid_and_radial_joints() {
             assert!(pos.x.abs() < 0.01);
         }
         a.remove(top);
-        p.remove(top);
-        p.refresh();
+        p.world.remove(top);
+        p.world.refresh();
         assert_eq!(
             (
                 a.links.len(),
-                p.joints.len(),
-                p.links.len(),
-                p.bodies.len(),
-                p.colliders.len()
+                p.world.joint_count(),
+                p.world.link_count(),
+                p.world.body_count(),
+                p.world.collider_count()
             ),
             (0, 0, 0, 1, 1)
         );
@@ -226,4 +226,38 @@ fn walk_jump_and_flight_modes() {
     }
     assert!(player.feet.z < -6.);
     assert_eq!(DT, 1. / 120.);
+}
+
+#[test]
+fn lunar_scene_matches_independent_world_step_by_step() {
+    use engine_physics::{Shape, SimulationConfig, World};
+    use simulacion::{
+        maps::Map,
+        simulation::{Scene, Simulation},
+    };
+
+    let mut scene = Scene::new(Map::Moon);
+    scene.parts = Assembly::default();
+    let ball = Body::new(Kind::Ball, vec3(0., 8., 8.));
+    let mut independent = engine_physics::Body::new(Shape::Ball, ball.size, ball.mass);
+    independent.pose = ball.pose;
+    let id = scene.parts.add(ball);
+    let config = SimulationConfig {
+        gravity: Vec3::NEG_Y * scene.gravity,
+        ..Default::default()
+    };
+    let mut world = World::new(config).unwrap();
+    world.add(id, &independent);
+    let mut game = Simulation::new(scene);
+    assert_eq!(game.physics.world.config(), config);
+    for _ in 0..120 {
+        world.step();
+        game.step_bodies(0.);
+        let piece = &game.scene.parts.bodies[&id];
+        assert!(piece.pose.pos.distance(world.pose(id).pos) < 1e-5);
+        assert!(piece.vel.distance(world.velocity(id)) < 1e-5);
+    }
+    game.scene.gravity = 0.;
+    game.rebuild();
+    assert_eq!(game.physics.world.config().gravity, Vec3::ZERO);
 }

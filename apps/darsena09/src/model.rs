@@ -4,57 +4,7 @@ use bevy::math::{Quat, Vec3, vec3};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Pose {
-    pub pos: Vec3,
-    pub rot: Quat,
-}
-
-impl Default for Pose {
-    fn default() -> Self {
-        Self::at(Vec3::ZERO)
-    }
-}
-
-impl Pose {
-    pub fn at(pos: Vec3) -> Self {
-        Self {
-            pos,
-            rot: Quat::IDENTITY,
-        }
-    }
-
-    pub fn transform(self, point: Vec3) -> Vec3 {
-        self.pos + self.rot * point
-    }
-
-    pub fn compose(self, child: Self) -> Self {
-        Self {
-            pos: self.transform(child.pos),
-            rot: (self.rot * child.rot).normalize(),
-        }
-    }
-
-    pub fn inverse(self) -> Self {
-        let rot = self.rot.inverse();
-        Self {
-            pos: rot * -self.pos,
-            rot,
-        }
-    }
-
-    pub fn lerp(self, next: Self, t: f32) -> Self {
-        Self {
-            pos: self.pos.lerp(next.pos, t),
-            rot: self.rot.slerp(next.rot, t),
-        }
-    }
-
-    pub fn valid(self) -> bool {
-        self.pos.is_finite() && self.rot.is_finite() && self.rot.is_normalized()
-    }
-}
-
+pub use engine_physics::{Pose, Shape, Solid};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
 pub enum Kind {
     Block,
@@ -88,15 +38,6 @@ pub enum Kind {
     Magnet,
     Door,
     Shard,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Shape {
-    Box,
-    Ball,
-    Cylinder,
-    Capsule,
-    Wedge,
 }
 
 pub struct Spec {
@@ -361,13 +302,6 @@ pub struct Body {
     /// Intensidad, radio, periodo o duración de la mecha, según el dispositivo.
     pub power: f32,
     pub timer: f32,
-}
-
-#[derive(Clone, Copy)]
-pub struct Solid {
-    pub offset: Pose,
-    pub size: Vec3,
-    pub shape: Shape,
 }
 
 impl Body {

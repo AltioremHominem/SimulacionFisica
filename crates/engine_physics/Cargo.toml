@@ -1,0 +1,10 @@
+[package]
+name = "engine_physics"
+version = "0.1.0"
+edition = "2024"
+description = "Newton · Dinámica de cuerpos rígidos en unidades SI"
+
+[dependencies]
+glam = { version = "0.29.3", features = ["serde"] }
+rapier3d = "0.23"
+serde = { version = "1", features = ["derive"] }

@@ -1,6 +1,5 @@
 //! Escenario repetible con 100, 250 y 500 cuerpos despiertos y dos pasos por cuadro.
 use bevy::{math::vec3, prelude::*};
-use rapier3d::prelude::RigidBodyActivation;
 use simulacion::{
     AMBER, BLUE, PALE, TEAL,
     construction::Assembly,
@@ -42,9 +41,7 @@ pub fn create(count: usize) -> Simulation {
         scene.parts.add(b);
     }
     let mut sim = Simulation::new(scene);
-    for (_, rb) in sim.physics.bodies.iter_mut() {
-        *rb.activation_mut() = RigidBodyActivation::cannot_sleep();
-    }
+    sim.physics.world.disable_sleep();
     sim
 }
 
@@ -91,12 +88,7 @@ impl Bench {
                 self.steps.0.push(cost);
             }
         }
-        let awake = sim
-            .physics
-            .bodies
-            .iter()
-            .filter(|(_, b)| b.is_dynamic() && !b.is_sleeping())
-            .count();
+        let awake = sim.physics.world.active_count();
         self.min_active = self.min_active.min(awake);
         self.frame += 1;
     }

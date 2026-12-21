@@ -1,12 +1,5 @@
-use crate::{
-    DT, Id,
-    construction::Assembly,
-    model::Pose,
-    physics::{Physics, g, v},
-    player::Player,
-};
+use crate::{DT, Id, construction::Assembly, model::Pose, physics::Physics, player::Player};
 use bevy::math::{Quat, Vec3};
-use rapier3d::prelude::*;
 use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -120,14 +113,13 @@ impl Grip {
             return false;
         }
         let dir = player.dir();
-        let allows = |_: ColliderHandle, c: &Collider| {
-            !self.members.iter().any(|(id, _)| *id == c.user_data as Id)
-        };
-        let wall = physics.ray(
+        let allows = |other| !self.members.iter().any(|(id, _)| *id == other);
+        let wall = physics.world.ray(
             player.eye(),
             dir,
             self.distance + primary.size.length(),
-            QueryFilter::default().predicate(&allows),
+            false,
+            allows,
         );
         let mut target = player.eye() + dir * self.distance;
         if self.precision && grid > 0. {
@@ -153,7 +145,7 @@ impl Grip {
                 continue;
             }
             let goal = reference.compose(offset);
-            let rb = physics.get_mut(id);
+
             let weight = body.mass;
             let (omega, limit, max_vel) = if self.precision {
                 (28., weight * 190., 18.)
@@ -163,33 +155,34 @@ impl Grip {
             // PD amortiguado, saturación tanto de velocidad deseada como de impulso.
             let delta = goal.pos - body.pose.pos;
             let desired = (delta * (omega * 0.5)).clamp_length_max(max_vel);
-            let acceleration = (desired - g(*rb.linvel())) * (2. * omega) + Vec3::Y * gravity;
+            let acceleration =
+                (desired - physics.world.velocity(id)) * (2. * omega) + Vec3::Y * gravity;
             let force = (acceleration * weight).clamp_length_max(limit.min(weight * 210.));
-            rb.apply_impulse(v(force * DT), true);
+            physics.world.apply_impulse(id, force * DT);
             let mut error = goal.rot * body.pose.rot.inverse();
             if error.w < 0. {
                 error = -error;
             }
-            let angular = (error.to_scaled_axis() * omega * omega - g(*rb.angvel()) * (2. * omega))
+            let angular = (error.to_scaled_axis() * omega * omega
+                - physics.world.angular_velocity(id) * (2. * omega))
                 .clamp_length_max(180.);
-            let inertia = rb.mass_properties().effective_angular_inertia();
-            let torque = g(inertia * v(angular)).clamp_length_max(if self.precision {
-                weight * 220.
-            } else {
-                720.
-            });
-            rb.apply_torque_impulse(v(torque * DT), true);
+
+            let torque = physics
+                .world
+                .torque_for_acceleration(id, angular)
+                .clamp_length_max(if self.precision { weight * 220. } else { 720. });
+            physics.world.apply_torque_impulse(id, torque * DT);
         }
         true
     }
 }
 
 pub fn launch(physics: &mut Physics, id: Id, dir: Vec3) {
-    let rb = physics.get_mut(id);
-    if !rb.is_dynamic() {
+    if !physics.world.is_dynamic(id) {
         return;
     }
-    let speed = (110. / rb.mass().sqrt()).clamp(3., 34.);
-    let impulse = ((dir * speed - g(*rb.linvel())) * rb.mass()).clamp_length_max(710.);
-    rb.apply_impulse(v(impulse), true);
+    let speed = (110. / physics.world.mass(id).sqrt()).clamp(3., 34.);
+    let impulse = ((dir * speed - physics.world.velocity(id)) * physics.world.mass(id))
+        .clamp_length_max(710.);
+    physics.world.apply_impulse(id, impulse);
 }

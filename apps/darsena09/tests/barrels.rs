@@ -8,7 +8,6 @@ use simulacion::{
     materials::Material,
     model::{Body, Kind},
     persistence::{decode, encode},
-    physics::g,
     player::Mode,
     simulation::{Event, Scene, Simulation},
     tools::{Grip, launch},
@@ -74,7 +73,7 @@ fn gravity_launch_detonates_on_collision_and_conserves_fragment_mass() {
     advance(&mut sim, 30);
     assert_eq!(explosions(&sim), 1, "{:?}", sim.events);
     assert!(!sim.scene.parts.bodies.contains_key(&id));
-    assert!(!sim.physics.handles.contains_key(&id));
+    assert!(!sim.physics.world.contains(id));
     let mass: f32 = sim
         .scene
         .parts
@@ -176,7 +175,7 @@ fn blast_depends_on_mass_and_cover_and_shatters_glass() {
     let speed = bodies[&light].vel.x;
     assert!(speed > 1.);
     assert!((speed + 10. * bodies[&heavy].vel.x).abs() < 1e-4);
-    assert_eq!(bodies[&light].vel, g(*sim.physics.get(light).linvel()));
+    assert_eq!(bodies[&light].vel, sim.physics.world.velocity(light));
     assert!(!bodies.contains_key(&glass));
     assert_eq!(bodies[&protected].timer, 0.);
     for id in [protected, wall, far] {
@@ -210,7 +209,7 @@ fn held_barrel_can_explode_at_the_piece_limit_and_undo_cleanly() {
     assert!(sim.grip.is_none());
     assert!(sim.scene.player.vel.z > 1.);
     assert_eq!(sim.scene.parts.bodies.len(), 1);
-    assert_eq!(sim.physics.bodies.len(), 1);
+    assert_eq!(sim.physics.world.body_count(), 1);
     assert_eq!(explosions(&sim), 1);
     assert!(encode(&sim.scene).is_ok());
     editor.undo(&mut sim).unwrap();
@@ -261,9 +260,9 @@ fn simultaneous_blasts_stay_bounded_and_drop_broken_connections() {
     advance(&mut sim, 1);
     assert_eq!(explosions(&sim), 64);
     assert!(sim.scene.parts.links.is_empty());
-    assert!(sim.physics.links.is_empty());
-    assert!(sim.physics.joints.is_empty());
-    assert_eq!(sim.physics.bodies.len(), sim.scene.limit);
+    assert!(sim.physics.world.link_count() == 0);
+    assert!(sim.physics.world.joint_count() == 0);
+    assert_eq!(sim.physics.world.body_count(), sim.scene.limit);
     assert_eq!(sim.scene.parts.bodies.len(), sim.scene.limit);
     advance(&mut sim, 120);
     assert_eq!(explosions(&sim), 64);

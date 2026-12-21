@@ -116,17 +116,17 @@ fn placement_copy_undo_and_clean() {
     );
     let all = s.scene.parts.bodies.keys().copied().collect();
     editor.delete(&mut s, &all).unwrap();
-    assert_eq!(s.physics.colliders.len(), s.site.fixtures.len());
-    assert_eq!(s.physics.bodies.len(), 0);
-    assert_eq!(s.physics.joints.len(), 0);
+    assert_eq!(s.physics.world.collider_count(), s.site.fixtures.len());
+    assert_eq!(s.physics.world.body_count(), 0);
+    assert_eq!(s.physics.world.joint_count(), 0);
     editor.undo(&mut s).unwrap();
-    assert_eq!(s.physics.bodies.len(), 6);
-    assert_eq!(s.physics.joints.len(), 2);
+    assert_eq!(s.physics.world.body_count(), 6);
+    assert_eq!(s.physics.world.joint_count(), 2);
     editor.redo(&mut s).unwrap();
     assert!(s.scene.parts.bodies.is_empty());
     editor.undo(&mut s).unwrap();
     editor.undo(&mut s).unwrap();
-    assert_eq!(s.physics.bodies.len(), 3);
+    assert_eq!(s.physics.world.body_count(), 3);
     editor
         .freeze(&mut s, &ids.into_iter().collect(), true)
         .unwrap();
@@ -156,9 +156,9 @@ fn build_activate_break_and_restore() {
     }
     assert!(s.scene.parts.bodies[&rotor].spin.y > 2.);
     ed.unlink(&mut s, link).unwrap();
-    assert_eq!(s.physics.joints.len(), 0);
+    assert_eq!(s.physics.world.joint_count(), 0);
     ed.undo(&mut s).unwrap();
-    assert_eq!(s.physics.joints.len(), 1);
+    assert_eq!(s.physics.world.joint_count(), 1);
     assert!(s.scene.parts.links[&link].active);
 }
 

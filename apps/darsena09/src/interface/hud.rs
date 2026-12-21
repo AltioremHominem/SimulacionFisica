@@ -457,7 +457,7 @@ pub(super) fn draw(ctx: &Context, g: &Game) {
                 1000. / g.frame_ms.max(0.01),
                 g.frame_ms
             ),
-            format!("Paso  {:.3} ms   /   120 Hz", g.step_ms),
+            format!("Paso  {:.3} ms   /   {} Hz", g.step_ms, simulacion::HZ),
             format!(
                 "{} piezas   ·   {} uniones",
                 scene.parts.bodies.len(),

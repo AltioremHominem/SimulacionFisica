@@ -4,14 +4,10 @@ use crate::{
     construction::{Assembly, LinkKind, Tuning},
     maps::Map,
     model::{Body, Kind, Pose},
-    physics::{Hit, iso, shape},
+    physics::Hit,
     simulation::{Scene, Simulation},
 };
 use bevy::math::{Quat, Vec3};
-use rapier3d::{
-    parry::query::intersection_test,
-    prelude::{Capsule, QueryFilter},
-};
 use std::collections::{BTreeSet, VecDeque};
 
 const UNDO_DEPTH: usize = 40;
@@ -197,7 +193,7 @@ impl Editor {
             sim.remove(id);
         }
         self.refresh(sim);
-        sim.physics.refresh();
+        sim.physics.world.refresh();
         Ok(ids.len())
     }
 
@@ -393,22 +389,17 @@ impl Editor {
         }
         self.remember(&sim.scene);
         sim.scene.parts.links.remove(&id);
-        sim.physics.unlink(id);
+        sim.physics.world.unlink(id);
         Ok(())
     }
 }
 
 fn occupied(sim: &Simulation, b: &Body, exclude: &BTreeSet<Id>) -> bool {
     let p = &sim.scene.player;
-    if p.mode.collides() {
-        let capsule = Capsule::new_y(p.height() * 0.5 - 0.31, 0.31);
-        let center = iso(Pose::at(p.feet + Vec3::Y * (p.height() * 0.5)));
-        if intersection_test(&center, &capsule, &iso(b.pose), shape(b).as_ref()).unwrap_or(true) {
-            return true;
-        }
-    }
-    sim.physics.overlaps(
-        b,
-        QueryFilter::default().predicate(&|_, c| !exclude.contains(&(c.user_data as Id))),
-    )
+    let body = engine_physics::Body::from(b);
+    (p.mode.collides() && crate::player::Player::capsule(p.feet, p.height()).intersects(&body))
+        || sim
+            .physics
+            .world
+            .overlaps(&body, |id| !exclude.contains(&id))
 }

@@ -1,4 +1,25 @@
-# Arquitectura y verificación de Dársena 09
+# Newton · Arquitectura y verificación
+
+## Límites del workspace
+
+| Paquete | Responsabilidad | Dependencias directas |
+| --- | --- | --- |
+| [engine_physics](crates/engine_physics/src/lib.rs) | Estado físico, formas, restricciones, consultas y paso de integración | Rapier3D, glam, serde |
+| [darsena09](apps/darsena09/src/lib.rs) | Escenas, mapas, jugador, retos, editor, reglas y presentación | engine_physics, Bevy, bevy_input, bevy_egui, serde y serde_json |
+
+La dependencia va del juego al motor. El ejemplo de caída libre pertenece a `engine_physics` y se ejecuta sin inicializar una aplicación. Los paquetes de renderizado, audio y edición podrán extraerse cuando exista otro consumidor. Los perfiles Game y Scientific, la estabilización de la API, los plugins y la exportación quedan para fases posteriores.
+
+## Mundo físico
+
+[World](crates/engine_physics/src/world.rs) contiene los conjuntos, consultas, identificadores internos y pipeline de Rapier. La interfaz usa identificadores `u64`, vectores y cuaterniones de glam compatibles con Bevy. El 0 identifica la geometría estática. Cada cuerpo editable requiere un identificador único distinto de cero. Tras insertar, retirar o reposicionar cuerpos, `refresh()` permite realizar consultas espaciales antes del siguiente paso.
+
+`World::new(SimulationConfig)` valida el paso temporal y la gravedad. Los valores iniciales son 1/120 s, gravedad (0, −9,81, 0) m/s², seis iteraciones del solver y hasta cuatro subpasos CCD. Se puede cambiar la gravedad con `set_gravity`, que despierta los cuerpos dinámicos. Cada `step()` integra un intervalo fijo. El consumidor decide cuántos pasos ejecutar. El núcleo trabaja en SI con `f32` y conserva el comportamiento de reposo de Rapier.
+
+La [caída libre](crates/engine_physics/examples/free_fall.rs) utiliza 240 Hz. Las [pruebas del núcleo](crates/engine_physics/tests/dynamics.rs) comparan la velocidad y la posición con la solución analítica a 120 y 240 Hz, acotan la deriva de energía mecánica y verifican el momento lineal y la energía cinética en un choque frontal elástico. Estas tolerancias corresponden a los escenarios probados.
+
+## Adaptación de Dársena 09
+
+Las rutas siguientes son relativas a `apps/darsena09/`, con los módulos en `src/`. [physics.rs](apps/darsena09/src/physics.rs) convierte piezas y enlaces en cuerpos y uniones físicas. Las señales, la activación de motores, el cálculo aproximado de sobrecarga, la recuperación y los topes de 75 m/s y 55 rad/s pertenecen al juego. La gravedad escalar de cada escena se aplica a lo largo de −Y. Se mantienen el esquema JSON v1 y las rutas relativas al directorio de ejecución. `tests/legacy.rs` carga una escena de la versión anterior, comprueba su recodificación y reanuda la simulación.
 
 ## De la entrada al cuadro
 
@@ -15,7 +36,7 @@ En `controls.rs`, la reasignación de teclas y los menús tienen prioridad sobre
 1. `player.rs` mueve la cápsula y resuelve escaleras, pendientes y modos de cámara. Las unidades son metros, kilogramos, segundos y radianes. El eje Y apunta hacia arriba.
 2. `mechanisms.rs` evalúa botones, sensores y temporizadores. Varias señales al mismo destino se combinan con una operación O. Aplica impulsos de propulsores, campos de atracción y alas.
 3. `tools.rs` dirige el agarre mediante un controlador proporcional y derivativo con impulsos limitados. Precisión conserva las transformaciones relativas de la selección. El agarre de gravedad limita la masa a 210 kg. Un rayo corrige el destino ante paredes y Rapier resuelve los contactos.
-4. `physics.rs` usa seis iteraciones y hasta cuatro subpasos de detección continua de colisiones. Sincroniza las poses, limita las velocidades y recupera el último estado válido ante un resultado no finito.
+4. `physics.rs` avanza el mundo de Newton. Sincroniza las poses, limita las velocidades y recupera el último estado válido ante un resultado no finito.
 5. `simulation.rs` procesa impactos, roturas, objetos perdidos y encargos. `destruction.rs` divide piezas según sus ejes más largos, conserva la masa y limita los fragmentos según el espacio disponible. La rotura de uniones se estima a partir de los impulsos del solver.
 6. `view.rs`, `geometry.rs`, `instrument.rs` e `interface/` representan la escena, el manipulador y los menús. `audio.rs` sintetiza las voces en otro hilo.
 
@@ -46,7 +67,7 @@ La lectura del pedestal suma masas completas, incluso si una pieza reparte su ca
 
 | Archivo | Verificación |
 | --- | --- |
-| `tests/physics.rs` | Caída durante 1 s con tolerancias de 0,05 m y 0,002 m/s. Impulso dividido por masa con tolerancia de 0,0001 m/s. Equilibrio del resorte con tolerancia de 0,025 m. Fricción, rebote, uniones y limpieza |
+| `tests/physics.rs` | Caída durante 1 s con tolerancias de 0,05 m y 0,002 m/s. Impulso dividido por masa con tolerancia de 0,0001 m/s. Comparación paso a paso con el núcleo en gravedad lunar. Equilibrio del resorte con tolerancia de 0,025 m. Fricción, rebote, uniones y limpieza |
 | `tests/play.rs` | Movimiento, colisiones, escaleras, cámara y manipulación |
 | `tests/editor.rs` | Operaciones de edición y archivos |
 | `tests/barrels.rs` | Caídas, impactos con una o varias piezas, activación, persistencia de la mecha, propagación, cobertura, fragmentos y deshacer |

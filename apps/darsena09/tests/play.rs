@@ -4,7 +4,6 @@ use simulacion::{
     kits::Kit,
     maps::Map,
     model::{Body, Kind, Pose},
-    physics::g,
     player::{Mode, MoveInput, Player},
     simulation::{Scene, Simulation},
     tools::Grip,
@@ -149,7 +148,13 @@ fn slow_stack_sleeps_without_drift() {
     advance(&mut s, MoveInput::default(), 1200);
     let top = s.scene.parts.bodies[&8].pose.pos;
     assert!(top.distance(Vec3::Y * 6.) < 0.1, "cima = {top}");
-    assert!(s.physics.bodies.iter().all(|(_, rb)| rb.is_sleeping()));
+    assert!(
+        s.scene
+            .parts
+            .bodies
+            .keys()
+            .all(|&id| s.physics.world.is_sleeping(id))
+    );
 }
 
 #[test]
@@ -206,7 +211,7 @@ fn switch_timer_and_thruster_work() {
     assert_eq!(s.activate(src), Some(true));
     advance(&mut s, MoveInput::default(), 30);
     assert!(s.scene.parts.bodies[&dest].enabled);
-    assert!(g(*s.physics.get(dest).linvel()).y > 4.);
+    assert!(s.physics.world.velocity(dest).y > 4.);
     advance(&mut s, MoveInput::default(), 100);
     assert!(!s.scene.parts.bodies[&dest].enabled);
     advance(&mut s, MoveInput::default(), 120);
@@ -269,7 +274,7 @@ fn gravity_change_wakes_floating_objects() {
     a.add(Body::new(Kind::Block, Vec3::Y * 5.));
     s.add_assembly(&a);
     advance(&mut s, MoveInput::default(), 500);
-    assert!(s.physics.get(1).is_sleeping());
+    assert!(s.physics.world.is_sleeping(1));
     s.scene.gravity = 9.81;
     advance(&mut s, MoveInput::default(), 60);
     assert!((3.7..3.9).contains(&s.scene.parts.bodies[&1].pose.pos.y));

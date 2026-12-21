@@ -1612,6 +1612,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
+name = "darsena09"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "bevy_egui",
+ "bevy_input",
+ "engine_physics",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "data-encoding"
 version = "2.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1770,6 +1782,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "engine_physics"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "rapier3d",
+ "serde",
 ]
 
 [[package]]
@@ -4014,18 +4035,6 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
-
-[[package]]
-name = "simulacion"
-version = "0.1.0"
-dependencies = [
- "bevy",
- "bevy_egui",
- "bevy_input",
- "rapier3d",
- "serde",
- "serde_json",
-]
 
 [[package]]
 name = "slab"

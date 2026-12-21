@@ -1,17 +1,32 @@
-# Dársena 09
+# Newton
+
+Newton es un motor de física y simulación en Rust. En esta primera fase, una biblioteca de cuerpos rígidos con Rapier3D alimenta tanto una simulación sin ventana como el juego Dársena 09 en Bevy. El workspace comparte un único `Cargo.lock`.
+
+## Caída libre sin ventana
+
+Con Rust estable, Cargo compatible con la edición 2024 y un enlazador, ejecuta estos comandos desde la raíz.
+
+```sh
+cargo run --locked -p engine_physics --example free_fall
+cargo test --locked -p engine_physics
+```
+
+El [ejemplo](crates/engine_physics/examples/free_fall.rs) deja caer una esfera de 1 kg desde 10 m en vacío. Avanza 240 pasos de 1/240 s y compara la altura final con 5,095 m. No requiere Bevy, X11 ni una GPU. Selecciona el paquete con `-p engine_physics` para compilar únicamente el núcleo y sus dependencias.
+
+## Dársena 09
 
 Taller de física en primera persona para Linux. Manipula la carga del muelle, arma mecanismos y ponlos a prueba en cinco mapas. El catálogo es libre y los encargos son opcionales.
 
-## Compilar y jugar
+### Compilar y jugar
 
-Necesitas Rust estable y Cargo con soporte para la edición 2024, un enlazador, X11 o XWayland y un controlador gráfico compatible con wgpu. La configuración probada usa Rust 1.100.0 y Vulkan. El sonido usa `pw-cat` o `pacat` si están instalados. La primera compilación descarga las dependencias fijadas en `Cargo.lock`.
+Necesitas Rust estable y Cargo con soporte para la edición 2024, un enlazador, X11 o XWayland y un controlador gráfico compatible con wgpu. La configuración probada usa Rust 1.100.1 y Vulkan. El sonido usa `pw-cat` o `pacat` si están instalados. La primera compilación descarga las dependencias fijadas en `Cargo.lock`.
 
 ```sh
-cargo build --release --locked
+cargo build --release --locked -p darsena09
 ./target/release/simulacion
 ```
 
-Ejecuta el juego desde la raíz del proyecto para usar siempre las mismas partidas. Para empezar en el patio, usa `./target/release/simulacion --retos`. Consulta las demás opciones con `--ayuda`. Puedes desactivar el audio con `--silencio`.
+En desarrollo usa `cargo run --locked -p darsena09 -- --retos`. Se conserva el nombre del ejecutable `simulacion`. Ejecuta el juego desde la raíz del proyecto para usar siempre las mismas partidas. Para empezar en el patio, usa `./target/release/simulacion --retos`. Consulta las demás opciones con `--ayuda`. Puedes desactivar el audio con `--silencio`.
 
 ## Primer experimento
 
@@ -78,8 +93,8 @@ Elige una de seis ranuras en **Archivos**. Las escenas se guardan en `partidas/e
 
 ```sh
 cargo fmt --all -- --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
 ./target/release/simulacion --estres
 ./target/release/simulacion --rendimiento
 ```

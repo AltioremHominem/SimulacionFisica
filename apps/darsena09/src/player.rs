@@ -1,13 +1,5 @@
-use crate::{
-    DT,
-    model::Pose,
-    physics::{Physics, g, iso, v},
-};
+use crate::{DT, physics::Physics};
 use bevy::math::{Quat, Vec3};
-use rapier3d::{
-    control::{CharacterAutostep, CharacterLength::Absolute, KinematicCharacterController},
-    prelude::*,
-};
 use serde::{Deserialize, Serialize};
 
 pub const HEIGHT: f32 = 1.8;
@@ -116,18 +108,15 @@ impl Player {
     }
 
     pub fn clear_at(&self, pos: Vec3, height: f32, physics: &Physics) -> bool {
-        let capsule = Capsule::new_y(height * 0.5 - RADIUS, RADIUS);
-        let center = iso(Pose::at(pos + Vec3::Y * (height * 0.5)));
-        physics
-            .query
-            .intersection_with_shape(
-                &physics.bodies,
-                &physics.colliders,
-                &center,
-                &capsule,
-                QueryFilter::default(),
-            )
-            .is_none()
+        physics.world.capsule_clear(Self::capsule(pos, height))
+    }
+
+    pub(crate) fn capsule(feet: Vec3, height: f32) -> engine_physics::Capsule {
+        engine_physics::Capsule {
+            center: feet + Vec3::Y * (height * 0.5),
+            height,
+            radius: RADIUS,
+        }
     }
 
     pub fn set_mode(&mut self, target: Mode, physics: &Physics) -> bool {
@@ -243,33 +232,17 @@ impl Player {
             self.feet = self.feet.clamp(Vec3::splat(-450.), Vec3::splat(450.));
             return;
         }
-        let h = self.height();
-        let shape = Capsule::new_y(h * 0.5 - RADIUS, RADIUS);
-        let pos = iso(Pose::at(self.feet + Vec3::Y * (h * 0.5)));
-        let sliding = KinematicCharacterController {
-            offset: Absolute(0.012),
-            autostep: (walking && self.grounded).then_some(CharacterAutostep {
-                max_height: Absolute(0.36),
-                min_width: Absolute(0.17),
-                include_dynamic_bodies: false,
-            }),
-            snap_to_ground: (walking && self.grounded && self.vel.y <= 0.)
-                .then_some(Absolute(0.32)),
-            ..Default::default()
-        };
-        let mut hits = Vec::new();
-        let movement = sliding.move_shape(
-            DT,
-            &physics.bodies,
-            &physics.colliders,
-            &physics.query,
-            &shape,
-            &pos,
-            v(self.vel * DT),
-            QueryFilter::default(),
-            |hit| hits.push(hit),
+        let movement = physics.world.move_capsule(
+            Self::capsule(self.feet, self.height()),
+            self.vel * DT,
+            engine_physics::MotionOptions {
+                offset: 0.012,
+                autostep: (walking && self.grounded).then_some((0.36, 0.17)),
+                snap_to_ground: (walking && self.grounded && self.vel.y <= 0.).then_some(0.32),
+                mass: 68.,
+            },
         );
-        let delta = g(movement.translation);
+        let delta = movement.delta;
         if self.grounded && movement.grounded && delta.y.abs() > 0.035 {
             self.step_offset = (self.step_offset - delta.y).clamp(-0.35, 0.35);
         }
@@ -278,8 +251,7 @@ impl Player {
         if self.grounded || (self.vel.y > 0. && delta.y < self.vel.y * DT * 0.25) {
             self.vel.y = 0.;
         }
-        for hit in &hits {
-            let normal = g(*hit.hit.normal1);
+        for normal in movement.normals {
             // El controlador ya superó el escalón. Proyectar otra vez sobre
             // la arista frenaría al jugador y convertiría el avance en salto.
             if normal.y.abs() < 0.08 && delta.y < 0.0005 {
@@ -288,18 +260,6 @@ impl Player {
                     self.vel -= wall * self.vel.dot(wall).min(0.);
                 }
             }
-        }
-        if !hits.is_empty() {
-            sliding.solve_character_collision_impulses(
-                DT,
-                &mut physics.bodies,
-                &physics.colliders,
-                &physics.query,
-                &shape,
-                68.,
-                &hits,
-                QueryFilter::default(),
-            );
         }
     }
 }
